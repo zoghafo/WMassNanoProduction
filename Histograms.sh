@@ -13,7 +13,7 @@
 # 2) All slices of a quantity on one plot (--oneplot), with the ratio pad (DY - Bkg.) in the slice / (DY - Bkg.) without
 #    slice (--ratio DYMinBias). One job per mz option and axis (2 x 3 = 6 jobs), each with all quantities of kin_filters:
 #    per observable, one plot per quantity with the Data and MC MinBias, the DY without slice and the DY in every slice of
-#    that quantity (KIN_SLICES in NanoAOD_Plotting.py). File names
+#    that quantity (KIN_SLICES in utils.py). File names
 #    "<observable>_<axis>[_MZFilters]_<Quantity>Slices_SliceInclusive<suffix>[_logY].pdf"
 #
 # 3) The enhancement factor DY / MinBias against the impact parameter b, all observables on one plot (--ef-vs-ip). One job

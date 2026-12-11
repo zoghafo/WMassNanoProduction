@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import ROOT
 
-from NanoAOD_Plotting import MASS_WINDOW, MUON_PT_CUT, XSEC_DY, BackgroundDataframes, MakeDataframes, MCScale
+from utils import MASS_WINDOW, MUON_PT_CUT, XSEC_DY, BackgroundDataframes, MakeDataframes, MCScale
 
 # bins of the observables (RapidityVarianceMethod()), shared by both methods
 OBS_EDGES = {
