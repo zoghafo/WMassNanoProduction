@@ -1,5 +1,5 @@
 syncplots() {
-    local src=/t3home/zoghafoo/WMassNanoProduction/new_plots
+    local src=/t3home/zoghafoo/WMassNanoProduction/Plots_BasedOnWMassSelection
     local dst=/eos/user/z/zoghafoo/www
     local stamp=/t3home/zoghafoo/.new_plots_last_sync
     local failed=0 f d rel
@@ -25,6 +25,26 @@ syncplots() {
         echo "-> $rel"
         eos cp -s "$f" "$dst/$rel" || failed=1
     done < <(find "$src" -type f "${newer[@]}" -print0)
+
+    # files that are not on EOS at all, whatever their time: mv keeps the times of the files, so in a folder moved or
+    # renamed by hand the search above misses them, e.g. its index.php (without it the plot browser answers 403 Forbidden).
+    # One listing of EOS; skipped if it fails (an empty listing would copy everything)
+    local listing
+    if listing=$(eos find -f "$dst"); then
+        local -A on_eos=()
+        while IFS= read -r f; do
+            on_eos["$f"]=1
+        done < <(grep -v '/\.sys\.' <<< "$listing")
+        while IFS= read -r -d '' f; do
+            rel=${f#$src/}
+            [ -n "${on_eos["$dst/$rel"]}" ] && continue
+            echo "-> $rel (missing on EOS)"
+            eos cp -p -s "$f" "$dst/$rel" || failed=1   # -p: creates the folder if needed
+        done < <(find "$src" -type f -print0)
+    else
+        echo "Could not list $dst: files missing there are copied next time."
+        failed=1
+    fi
 
     # delete whatever no longer exists here; a whole missing folder goes with one rm -r
     while IFS= read -r d; do
