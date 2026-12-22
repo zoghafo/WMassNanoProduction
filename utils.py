@@ -296,40 +296,6 @@ def inverse_cdf_from_hist(h, target_cdf):
     return h.GetBinLowEdge(h.GetNbinsX() + 1)
 
 
-def VarianceCalculation(df, df_name, weight = False):
-
-    col_names = list(df.GetColumnNames())
-
-    if "PFSelection_PFCands_E" not in col_names:
-        df = df.Define("PFSelection_PFCands_E", "PFSelection_PFCands_pt * cosh(PFSelection_PFCands_eta)")
-        # print(f"PFSelection_PFCands_E column created in {df_name} Dataframe.")
-
-    if "PFSelection_PFCands_P" not in col_names:
-        df = df.Define("PFSelection_PFCands_P",
-            """ROOT::VecOps::Construct<ROOT::Math::PtEtaPhiEVector>(
-            PFSelection_PFCands_pt,
-            PFSelection_PFCands_eta,
-            PFSelection_PFCands_phi,
-            PFSelection_PFCands_E)""")
-        # print(f"PFSelection_PFCands_P column created in {df_name} Dataframe.")
-
-    if "PFSelection_PFCands_SumP" not in col_names:
-        df = df.Define("PFSelection_PFCands_SumP", "ROOT::VecOps::Sum(PFSelection_PFCands_P, ROOT::Math::PtEtaPhiEVector())")
-        # print(f"PFSelection_PFCands_SumP column created in {df_name} Dataframe.")
-
-    if "PFSelection_PFCands_EventRapidity" not in col_names:
-        df = df.Define("PFSelection_PFCands_EventRapidity", "PFSelection_PFCands_SumP.Rapidity()")
-        # print(f"PFSelection_PFCands_EventRapidity column created in {df_name} Dataframe.")
-
-
-    if "PFSelection_PFCands_pToverE" not in col_names:
-        df = df.Define("PFSelection_PFCands_pToverE", "PFSelection_PFCands_pt / PFSelection_PFCands_E")
-        # print(f"PFSelection_PFCands_pToverE column created in {df_name} Dataframe.")
-
-    print(f"Variance calculation columns created in {df_name} Dataframe.")
-
-    return df
-
 def InverseRapidityVariance(S, T, min_events=10):
     # 1/Var of the event rapidity per bin (of the observable or of the impact parameter) and its statistical uncertainty,
     # from the sums S_k = sum w*y^k and T_k = sum w^2*y^k (arrays over the bins): Var = S2/S0 - mu^2, mu = S1/S0.

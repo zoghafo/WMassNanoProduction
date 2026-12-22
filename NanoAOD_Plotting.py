@@ -15,12 +15,17 @@ from config import (  # configuration, read from configurations/
     BACKGROUNDS, BINNING, IP_B_BINS, KIN_EXPR, KIN_LABEL_MPL, KIN_SLICES, MASS_WINDOW, MUON_PT_CUT,
     SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_SLICES, VARIABLES, VARIABLESFORPYTHON, VARIANCE_EDGES, YIELD_VARIABLES,
 )
+from background import AddSquared, PrintHistShare, Subtract, SubtractedShare, SubtractHists, Yield  # background subtraction
+from observables import Column, DeclareEventRapidity, EventActivityObservables, VarianceCalculation, VarianceObservables
 from samples import LoadSamples, LumiLabel  # the samples: dataframes, MC normalisation
+from selection import (  # DY selections
+    DYSelection, Inclusive, MASS_WINDOW_FILTER, MASS_WINDOW_LABEL, MUON_PT_FILTER, MUON_PT_LABEL, MZ_FILTER,
+    OutsideMassWindow, SelectionCode, SelectionGrid, SliceExpr,
+)
 from utils import (  # helper functions
     ApplyQuantileAndIP, BuildQuantile, Cuts, InverseRapidityVariance, InverseVarianceRatio, IPQuantileMaps,
     LogRatioRange, MakeHist, NormaliseHist, parse_pt_cuts, PrintYields, SIGMAEFFNEW_MAPS, SigmaEffNewBookMinBias,
     SigmaEffNewCacheKey, SigmaEffNewCachePath, SigmaEffNewDeclareMap, SigmaEffNewQuantileMap, SliceColours,
-    VarianceCalculation,
 )
 
 ROOT.gROOT.SetBatch(True)
@@ -230,15 +235,11 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
     # filters of the WRemnants mZ analysis: both muons inside the muon pT window (corrected pT, saved by
     # NanoAOD_EventSelection2.py) and the dimuon mass window. Always applied to the DiMuon_* plots (Data vs. MC); applied to
     # the DY (Data and MC) of the observables compared to MinBias only with mz_filters. MinBias has no muons: never filtered
-    muon_pt_filter = " && ".join(f"{muons}_pt0 > {MUON_PT_CUT[0]} && {muons}_pt0 < {MUON_PT_CUT[1]}" for muons in ["trigMuons", "nonTrigMuons"])
-    muon_pt_label = f"{MUON_PT_CUT[0]} GeV < p^{{#mu}}_{{T}} < {MUON_PT_CUT[1]} GeV"
-    mass_window_filter = f"DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]}"
-    mass_window_label = f"{MASS_WINDOW[0]} GeV < m_{{#mu#mu}} < {MASS_WINDOW[1]} GeV"
-    df_SingleMuon_mz = df_SingleMuon_var.Filter(muon_pt_filter, "WRemnants muon pT")
-    df_MCDYJets_mz = df_MCDYJets_var.Filter(muon_pt_filter, "WRemnants muon pT")
+    df_SingleMuon_mz = df_SingleMuon_var.Filter(MUON_PT_FILTER, "WRemnants muon pT")
+    df_MCDYJets_mz = df_MCDYJets_var.Filter(MUON_PT_FILTER, "WRemnants muon pT")
     if mz_filters:
-        df_SingleMuon_vs_minbias = df_SingleMuon_mz.Filter(mass_window_filter, "WRemnants mass window")
-        df_MCDYJets_vs_minbias = df_MCDYJets_mz.Filter(mass_window_filter, "WRemnants mass window")
+        df_SingleMuon_vs_minbias = df_SingleMuon_mz.Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
+        df_MCDYJets_vs_minbias = df_MCDYJets_mz.Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
     else:
         df_SingleMuon_vs_minbias, df_MCDYJets_vs_minbias = df_SingleMuon_var, df_MCDYJets_var
 
@@ -252,10 +253,10 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
     for bkg_name, samples in sample_set.Backgrounds(mc_scale_DY).items():
         df_backgrounds[bkg_name] = {}
         for sample, (df_bkg, mc_scale_bkg) in samples.items():
-            df_bkg_mz = df_bkg.Filter(muon_pt_filter, "WRemnants muon pT")
+            df_bkg_mz = df_bkg.Filter(MUON_PT_FILTER, "WRemnants muon pT")
             df_backgrounds[bkg_name][sample] = {
-                "dimuon": df_bkg_mz.Filter(mass_window_filter, "WRemnants mass window"),
-                "vs_minbias": df_bkg_mz.Filter(mass_window_filter, "WRemnants mass window") if mz_filters else df_bkg,
+                "dimuon": df_bkg_mz.Filter(MASS_WINDOW_FILTER, "WRemnants mass window"),
+                "vs_minbias": df_bkg_mz.Filter(MASS_WINDOW_FILTER, "WRemnants mass window") if mz_filters else df_bkg,
                 "nofilter": df_bkg,  # --ef-vs-ip: without and with the mZ filters in one run
                 "scale": mc_scale_bkg,
             }
@@ -520,13 +521,6 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
                     "rapidity": abs_rapidity,
                     "Ht": Ht_slices,
                 }
-    # expression of each slice in the Filter: the rapidity slices are in the absolute rapidity |y_mumu|
-    FILTER_COL = {
-                    "mass": "DiMuon_Mass",
-                    "pt": "DiMuon_Pt",
-                    "rapidity": "std::abs(DiMuon_Rapidity)",
-                    "Ht": "PFSelection_PFCands_Ht",
-                }
 
     AXIS_INFO = {
                     "mass": {
@@ -551,7 +545,8 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
                     },
                 }
 
-    filter_specs = [{"name": kf, "col": FILTER_COL[kf], "bins": BIN_DEFS[kf], "label": AXIS_INFO[kf]["label"]} for kf in kin_filter]
+    # "col": the quantity of each slice (selection.py, SliceExpr); kept for the printout below
+    filter_specs = [{"name": kf, "col": KIN_EXPR[kf], "bins": BIN_DEFS[kf], "label": AXIS_INFO[kf]["label"]} for kf in kin_filter]
     filter_bins = [spec["bins"] for spec in filter_specs]
 
     print(f"Filter specifications: {filter_specs}")
@@ -619,7 +614,7 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
                 tag, expr = "Inclusive", ""
             else:
                 kin, (low, high) = key
-                tag, expr = f"{kin.capitalize()}{low}-{high}", f"{FILTER_COL[kin]} >= {low} && {FILTER_COL[kin]} < {high}"
+                tag, expr = f"{kin.capitalize()}{low}-{high}", SliceExpr(kin, (low, high))
             booked[key] = (
                 MakeHist(df_data.Filter(expr) if expr else df_data, var, label, y_title_pad1, bins, f"h_SingleMuon_{var}_{axis}_{tag}_OnePlot", axis=axis),
                 MakeHist(df_mc.Filter(expr) if expr else df_mc, var, label, y_title_pad1, bins, f"h_MCDYJets_{var}_{axis}_{tag}_OnePlot", axis=axis),
@@ -637,13 +632,8 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
             h_data, h_mc = data_ptr.GetValue(), mc_ptr.GetValue()
             data_integral = h_data.Integral()
             background_hists = SumBackgroundHists(bkg_booked, var, axis, f"{tag}_OnePlot")
-            for h_bkg in background_hists.values():
-                h_data.Add(h_bkg, -1.0)  # errors: data and background statistical errors in quadrature
-            if background_hists and data_integral > 0:
-                background_share = sum(h.Integral() for h in background_hists.values()) / data_integral
-                n_negative = sum(h_data.GetBinContent(i) < 0 for i in range(1, h_data.GetNbinsX() + 1))
-                print(f"{var} {tag}: subtracted backgrounds are {background_share * 100:.2f}% of the DY data"
-                      + (f", {n_negative} bins < 0 after the subtraction" if n_negative else ""))
+            SubtractHists(h_data, [(h_bkg, 1.0) for h_bkg in background_hists.values()])  # each already to xsec * lumi
+            PrintHistShare(f"{var} {tag}", h_data, list(background_hists.values()), data_integral)
             integrals[key] = (h_data.Integral(), h_mc.Integral())  # before the normalisation: for the errors of slice / inclusive
             NormaliseHist(h_data, True)
             NormaliseHist(h_mc, True)
@@ -812,9 +802,9 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
 
             # --------------- LEGEND: right of the pads, top to bottom ---------------
             # DY selection (the quantities not sliced), MinBias, the DY without slice, then one colour per slice
-            selection_lines = ["#bf{DY selection:}", muon_pt_label if mz_filters else "No cut on p^{#mu}_{T}"]
+            selection_lines = ["#bf{DY selection:}", MUON_PT_LABEL if mz_filters else "No cut on p^{#mu}_{T}"]
             if mz_filters:
-                selection_lines.append(mass_window_label)
+                selection_lines.append(MASS_WINDOW_LABEL)
             elif kin != "mass":
                 selection_lines.append("No cut on m_{#mu#mu}")
             if kin != "pt":
@@ -926,7 +916,7 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
 
         def MZFiltered(df):
             # the filters of the mZ analysis: both muons in the muon pT window, the dimuon mass window
-            return df.Filter(muon_pt_filter, "WRemnants muon pT").Filter(mass_window_filter, "WRemnants mass window")
+            return df.Filter(MUON_PT_FILTER, "WRemnants muon pT").Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
 
         # DY of each filter option: (Data, MC, {(background, sample): dataframe})
         filter_options = {
@@ -941,10 +931,9 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
             selections.append((mz_tag, None, None, "NoSlice", ""))
             for kin in kin_filter:
                 for low, high in BIN_DEFS[kin]:
-                    if mz_tag == "MZFilters" and kin == "mass" and (high <= MASS_WINDOW[0] or low >= MASS_WINDOW[1]):
+                    if mz_tag == "MZFilters" and kin == "mass" and OutsideMassWindow((low, high)):
                         continue
-                    selections.append((mz_tag, kin, (low, high), f"{kin.capitalize()}{low}-{high}",
-                                       f"{FILTER_COL[kin]} >= {low} && {FILTER_COL[kin]} < {high}"))
+                    selections.append((mz_tag, kin, (low, high), f"{kin.capitalize()}{low}-{high}", SliceExpr(kin, (low, high))))
 
         def Book(df, sample, tag, var):
             return MakeHist(df, var, x_title, "", b_bins, f"h_{sample}_{var}_IP_{tag}_EFvsIP", axis="IP")
@@ -1003,9 +992,8 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
                 if var not in h_minbias:
                     continue
                 h_data, h_mc = p_data.GetValue(), p_mc.GetValue()
-                for bkg_name, sample, p_bkg in bkg:
-                    # scaled to xsec * lumi; errors of data and background in quadrature (Sumw2)
-                    h_data.Add(p_bkg.GetValue(), -df_backgrounds[bkg_name][sample]["scale"])
+                # each background scaled to xsec * lumi; errors of data and background in quadrature (Sumw2)
+                SubtractHists(h_data, [(p_bkg.GetValue(), df_backgrounds[bkg_name][sample]["scale"]) for bkg_name, sample, p_bkg in bkg])
                 if not (Normalise(h_data) and Normalise(h_mc)):
                     print(f"--ef-vs-ip: {var} {name_tag}: no DY left (empty, or <= 0 after the background subtraction), left out")
                     continue
@@ -1136,9 +1124,9 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
             frame_r.Draw("axis same")
 
             # --------------- LEGEND: the DY selection, then one entry per observable ---------------
-            selection_lines = ["#bf{DY selection:}", muon_pt_label if mz_on else "No cut on p^{#mu}_{T}"]
+            selection_lines = ["#bf{DY selection:}", MUON_PT_LABEL if mz_on else "No cut on p^{#mu}_{T}"]
             if mz_on:
-                selection_lines.append(mass_window_label)
+                selection_lines.append(MASS_WINDOW_LABEL)
             elif kin != "mass":
                 selection_lines.append("No cut on m_{#mu#mu}")
             if kin != "pt":
@@ -1349,7 +1337,7 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
             slice_labels = {}  # slice name ("pt", "mass", "Ht", "rapidity"): legend line
 
             for spec, fbin in zip(filter_specs, combo):
-                filter_conditions.append(f"{spec['col']} >= {fbin[0]} && {spec['col']} < {fbin[1]}")
+                filter_conditions.append(SliceExpr(spec["name"], fbin))
                 name_parts.append(f"{spec['name'].capitalize()}{fbin[0]}-{fbin[1]}")
                 unit = " GeV" if spec["name"] in ("pt", "mass", "Ht") else ""
                 # pT, mass, Ht, |y| are >= 0: a slice starting at 0 is only an upper cut ("p^{#mu#mu}_{T} < 4 GeV")
@@ -1386,11 +1374,11 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
                 # otherwise to the data yield, then both divided by the bin width
                 df_SingleMuon_var_filtered = df_SingleMuon_mz.Filter(filter_expr) if filter_expr else df_SingleMuon_mz
                 df_MCDYJets_var_filtered = df_MCDYJets_mz.Filter(filter_expr) if filter_expr else df_MCDYJets_mz
-                extra_lines = [muon_pt_label] + legend_parts
+                extra_lines = [MUON_PT_LABEL] + legend_parts
                 
-                df_SingleMuon_var_filtered = df_SingleMuon_var_filtered.Filter(mass_window_filter, "WRemnants mass window")
-                df_MCDYJets_var_filtered = df_MCDYJets_var_filtered.Filter(mass_window_filter, "WRemnants mass window")
-                extra_lines.append(mass_window_label)
+                df_SingleMuon_var_filtered = df_SingleMuon_var_filtered.Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
+                df_MCDYJets_var_filtered = df_MCDYJets_var_filtered.Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
+                extra_lines.append(MASS_WINDOW_LABEL)
 
                 h_SingleMuon_filtered = MakeHist(df_SingleMuon_var_filtered, var, label, y_title_pad1, bins, f"h_SingleMuon_{var}_{name_suffix}", axis="raw").GetValue()
                 h_MCDYJets_filtered = MakeHist(df_MCDYJets_var_filtered, var, label, y_title_pad1, bins, f"h_MCDYJets_{var}_{name_suffix}", axis="raw").GetValue()
@@ -1541,8 +1529,7 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
             # is subtracted, as before
             background_hists = BackgroundHists("vs_minbias", var, label, bins, axis, name_suffix, filter_expr)
             data_integral = h_SingleMuon_filtered.Integral()
-            for h_bkg in background_hists.values():
-                h_SingleMuon_filtered.Add(h_bkg, -1.0)  # errors: data and background statistical errors in quadrature
+            SubtractHists(h_SingleMuon_filtered, [(h_bkg, 1.0) for h_bkg in background_hists.values()])  # each already to xsec * lumi
             data_sub_integral = h_SingleMuon_filtered.Integral()
             background_sums = []  # (backgrounds 0..i summed and normalised, legend label)
             for bkg_name, h_bkg in background_hists.items():
@@ -1555,11 +1542,7 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
                 h_sum.SetFillColor(ROOT.TColor.GetColor(BACKGROUNDS[bkg_name]["colour"]))
                 h_sum.SetLineColor(ROOT.TColor.GetColor(BACKGROUNDS[bkg_name]["colour"]))
                 background_sums.append((h_sum, BACKGROUNDS[bkg_name]["label"]))
-            if background_hists and data_integral > 0:
-                background_share = sum(h.Integral() for h in background_hists.values()) / data_integral
-                n_negative = sum(h_SingleMuon_filtered.GetBinContent(i) < 0 for i in range(1, h_SingleMuon_filtered.GetNbinsX() + 1))
-                print(f"{var} {name_suffix}: subtracted backgrounds are {background_share * 100:.2f}% of the DY data"
-                      + (f", {n_negative} bins < 0 after the subtraction" if n_negative else ""))
+            PrintHistShare(f"{var} {name_suffix}", h_SingleMuon_filtered, list(background_hists.values()), data_integral)
 
             NormaliseHist(h_SingleMuon_filtered, True)
             NormaliseHist(h_MCDYJets_filtered, True)
@@ -1587,8 +1570,8 @@ def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bin
 
             # DY selection next to the legend, one line per quantity: the mZ analysis filters (single muon pT, dimuon mass)
             # and the slices (dimuon pT, dimuon mass, Ht), "No cut on ..." without them. MinBias is never filtered or sliced
-            cut_lines = [f"#color[{ROOT.kViolet - 6}]{{#bf{{DY:}}}}", muon_pt_label if mz_filters else "No cut on p^{#mu}_{T}"]
-            mass_lines = ([mass_window_label] if mz_filters else []) + ([slice_labels["mass"]] if "mass" in slice_labels else [])
+            cut_lines = [f"#color[{ROOT.kViolet - 6}]{{#bf{{DY:}}}}", MUON_PT_LABEL if mz_filters else "No cut on p^{#mu}_{T}"]
+            mass_lines = ([MASS_WINDOW_LABEL] if mz_filters else []) + ([slice_labels["mass"]] if "mass" in slice_labels else [])
             cut_lines += mass_lines if mass_lines else ["No cut on m_{#mu#mu}"]
             cut_lines.append(slice_labels.get("pt", "No cut on p^{#mu#mu}_{T}"))
             if "Ht" in slice_labels:  # nothing about Ht when it is not cut
@@ -1742,48 +1725,8 @@ def RapidityVarianceMethod(sample_set, variables, out_suffix, weight, maxevents=
     kin_filter = list(dict.fromkeys(kin_filter or []))
     if mz_filters:
         print("RapidityVarianceMethod: --mz-filters is not needed, the plots are made without and with the mZ filters")
-    muon_pt_filter = " && ".join(f"{muons}_pt0 > {MUON_PT_CUT[0]} && {muons}_pt0 < {MUON_PT_CUT[1]}" for muons in ["trigMuons", "nonTrigMuons"])
-    mass_window_filter = f"DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]}"
-    # lines of the mZ analysis filters in the cut label of the plots
-    mz_label_lines = [fr"${MUON_PT_CUT[0]} < p^{{\mu}}_{{T}} < {MUON_PT_CUT[1]}$ GeV",
-                      fr"${MASS_WINDOW[0]} < m_{{\mu\mu}} < {MASS_WINDOW[1]}$ GeV"]
-
-    def SliceLabel(kin, bounds):
-        symbol, unit = KIN_LABEL_MPL[kin]
-        low, high = bounds
-        cut = fr"{symbol} < {high:g}" if low == 0 else fr"{low:g} \leq {symbol} < {high:g}"
-        return f"${cut}${unit}"
-
-    selections = []  # {"expr", "lines" (cut label), "tag" (file name), "folder", "kin"}
-    for mz in (False, True):
-        for kin in [None] + kin_filter:
-            for bounds in ([None] if kin is None else KIN_SLICES[kin]):
-                if kin == "mass" and mz and (bounds[1] <= MASS_WINDOW[0] or bounds[0] >= MASS_WINDOW[1]):
-                    continue  # empty with the mass window, as in Histograms()
-                for pt_cut in ([None] if kin == "pt" else pt_cuts):
-                    parts, lines, tags = [], [], []
-                    if mz:
-                        parts += [muon_pt_filter, mass_window_filter]
-                        lines += mz_label_lines
-                        tags.append("MZFilters")
-                    if kin is not None:
-                        parts.append(f"{KIN_EXPR[kin]} >= {bounds[0]} && {KIN_EXPR[kin]} < {bounds[1]}")
-                        lines.append(SliceLabel(kin, bounds))
-                        tags.append(f"{kin.capitalize()}{bounds[0]:g}-{bounds[1]:g}")
-                    if pt_cut is not None:
-                        parts.append(f"DiMuon_Pt < {pt_cut}")
-                        lines.append(fr"$p^{{\mu\mu}}_{{T}} < {pt_cut:g}$ GeV")
-                        tags.append(f"DiMuonPt{pt_cut:g}GeV")
-                    selections.append({
-                        "expr": " && ".join(f"({p})" for p in parts) or "true",
-                        "lines": lines or ["No cut on the DY"],
-                        # file name: the whole DY selection ("MZFilters", "<Quantity><low>-<high>", "DiMuonPt<cut>GeV",
-                        # "NoFilter" without all); folder as in Histograms(): "MZFilters", the kind of slice, "NoFilter"
-                        # without both
-                        "tag": "_".join(tags) or "NoFilter",
-                        "folder": "_".join((["MZFilters"] if mz else []) + ([kin.capitalize()] if kin else [])) or "NoFilter",
-                        "kin": kin,
-                    })
+    # {"expr", "lines" (cut label), "tag" (file name), "folder", "kin"} of each DY selection (selection.py)
+    selections = [DYSelection(*sel) for sel in SelectionGrid(kin_filter, pt_cuts)]
     n_sel = len(selections)
     print(f"\nRapidityVarianceMethod: {n_sel} DY selections (without / with the mZ filters, no slice / the slices of "
           f"{kin_filter or 'no quantity'}, dimuon pT cuts {pt_cuts})")
@@ -1844,13 +1787,13 @@ def RapidityVarianceMethod(sample_set, variables, out_suffix, weight, maxevents=
         "PFCands_InvariantMass": (r"$m_\mathrm{inv}$", "GeV"),
     }
 
-    observables = [v for v in variables if v in OBS_EDGES]
+    observables = VarianceObservables(variables)
     if not observables:
         print(f"RapidityVarianceMethod: none of {list(variables)} are supported, choose from {list(OBS_EDGES)}")
         return
 
     # ---- x axis: the column filled and its bin edges per observable ----
-    x_column = {var: f"PFSelection_{var}" for var in observables}
+    x_column = {var: Column(var) for var in observables}
     x_edges = {var: OBS_EDGES[var] for var in observables}
     if axis == "IP":
         maps = IPQuantileMaps(observables, minbias_inputs, maxevents, "RapidityVarianceMethod")
@@ -1893,7 +1836,7 @@ def RapidityVarianceMethod(sample_set, variables, out_suffix, weight, maxevents=
 
     # ---- booking: every observable, sum and DY selection ----
     # the selections the event passes, and per sum and observable its value repeated once per selection
-    sel_code = "ROOT::RVecD s; " + " ".join(f"if ({sel['expr']}) s.push_back({i});" for i, sel in enumerate(selections)) + " return s;"
+    sel_code = SelectionCode(selections)
 
     def AddSelections(df):
         df = df.Define("RapVar_sel", sel_code).Filter("!RapVar_sel.empty()", "in a DY selection")
@@ -1942,10 +1885,11 @@ def RapidityVarianceMethod(sample_set, variables, out_suffix, weight, maxevents=
     # added with the scale squared (statistical uncertainties of data and backgrounds in quadrature)
     contents = {name: {key: Contents(ptr.GetValue()) for key, ptr in ptrs.items()} for name, ptrs in booked.items()}
     data_yield = {var: contents["DY"][(var, "RapVar_w")].sum(axis=0) for var in observables}  # per selection, before the subtraction
-    for scale, ptrs in booked_bkg:
-        for (var, m), ptr in ptrs.items():
-            factor = -scale if m in MOMENTS else scale ** 2
-            contents["DY"][(var, m)] = contents["DY"][(var, m)] + factor * Contents(ptr.GetValue())
+    bkg_contents = [(scale, {key: Contents(ptr.GetValue()) for key, ptr in ptrs.items()}) for scale, ptrs in booked_bkg]
+    if bkg_contents:
+        for (var, m) in contents["DY"]:
+            bkg = [(scale, c[(var, m)]) for scale, c in bkg_contents]
+            contents["DY"][(var, m)] = (Subtract if m in MOMENTS else AddSquared)(contents["DY"][(var, m)], bkg)
 
     def Sums(var, name, i_sel=None):
         # ([S0, S1, S2], [T0 ... T4]) per observable bin; the DY samples in the selection i_sel
@@ -2005,7 +1949,7 @@ def RapidityVarianceMethod(sample_set, variables, out_suffix, weight, maxevents=
 
             # share of the subtracted backgrounds in the DY data (sum of weights over all observable bins)
             if booked_bkg and data_yield[var][i_sel] > 0:
-                print(f"\n{obs_tag} {sel_tag}: subtracted backgrounds are {(1 - sums['DY'][0][0].sum() / data_yield[var][i_sel]) * 100:.2f}% of the DY data")
+                print(f"\n{obs_tag} {sel_tag}: subtracted backgrounds are {SubtractedShare(data_yield[var][i_sel], sums['DY'][0][0].sum()) * 100:.2f}% of the DY data")
 
             # (1/Var, sigma(1/Var)) per observable bin and dataset
             inv_vars = {**{name: InverseVariance(*sums[name]) for name in DY_names}, **inv_vars_mb}
@@ -2347,7 +2291,7 @@ def EnhancementFactorComparison(sample_set, variables, kin_filter, pt_cuts, out_
         "nPFCands": (r"$N^\mathrm{charged}_\mathrm{PF}$", ""),
         "PFCands_InvariantMass": (r"$m_\mathrm{inv}$", "GeV"),
     }
-    observables = [v for v in dict.fromkeys(variables) if v in OBS_EDGES]
+    observables = VarianceObservables(dict.fromkeys(variables))
     if not observables:
         print(f"EnhancementFactorComparison: none of {list(variables)} are supported, choose from {list(OBS_EDGES)}")
         return
@@ -2361,66 +2305,15 @@ def EnhancementFactorComparison(sample_set, variables, kin_filter, pt_cuts, out_
     MOMENTS_W2 = ("w2v", "w2y", "w2y2", "w2y3", "w2y4")
     ALL_MOMENTS = MOMENTS + MOMENTS_W2
 
-    # rapidity of the sum of the massless PF candidates (E = pT cosh(eta), as VarianceCalculation()): only E and pz enter,
-    # so it equals PFSelection_PFCands_SumP.Rapidity() without building the four-vectors. NaN without candidates
-    if not hasattr(ROOT, "EFCEventRapidity"):
-        ROOT.gInterpreter.Declare(r"""
-        template <typename T, typename U>
-        double EFCEventRapidity(const ROOT::VecOps::RVec<T> &pt, const ROOT::VecOps::RVec<U> &eta)
-        {
-            double e = 0.0, pz = 0.0;
-            for (std::size_t i = 0; i < pt.size(); ++i) {
-                e += pt[i] * std::cosh(double(eta[i]));
-                pz += pt[i] * std::sinh(double(eta[i]));
-            }
-            if (e - pz <= 0.0 || e + pz <= 0.0) return std::numeric_limits<double>::quiet_NaN();
-            return 0.5 * std::log((e + pz) / (e - pz));
-        }
-        """)
+    DeclareEventRapidity()  # EFCEventRapidity(pt, eta): the event rapidity y_had (observables.py)
 
     # ---- DY selections ----
     pt_cuts = list(dict.fromkeys(parse_pt_cuts(list(pt_cuts))))
-    muon_pt_filter = " && ".join(f"{muons}_pt0 > {MUON_PT_CUT[0]} && {muons}_pt0 < {MUON_PT_CUT[1]}" for muons in ["trigMuons", "nonTrigMuons"])
-    mz_expr = f"({muon_pt_filter} && DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]})"
-    mz_lines = [fr"${MUON_PT_CUT[0]} < p^{{\mu}}_{{T}} < {MUON_PT_CUT[1]}$ GeV", fr"${MASS_WINDOW[0]} < m_{{\mu\mu}} < {MASS_WINDOW[1]}$ GeV"]
-
-    def SliceLabel(kin, bounds):
-        symbol, unit = KIN_LABEL_MPL[kin]
-        low, high = bounds
-        cut = fr"{symbol} < {high:g}" if low == 0 else fr"{low:g} \leq {symbol} < {high:g}"
-        return f"${cut}${unit}"
-
-    selections = []  # {"expr", "folder", "tag", "lines", "kin"}
-    for mz in (False, True):
-        for kin in [None] + list(dict.fromkeys(kin_filter or [])):
-            for bounds in ([None] if kin is None else KIN_SLICES[kin]):
-                if kin == "mass" and mz and (bounds[1] <= MASS_WINDOW[0] or bounds[0] >= MASS_WINDOW[1]):
-                    continue  # empty with the mass window, as in Histograms()
-                for pt_cut in ([None] if kin == "pt" else pt_cuts):
-                    parts, lines, tags = [], [], []
-                    if mz:
-                        parts.append(mz_expr)
-                        lines += mz_lines
-                        tags.append("MZFilters")
-                    if kin is not None:
-                        parts.append(f"({KIN_EXPR[kin]} >= {bounds[0]} && {KIN_EXPR[kin]} < {bounds[1]})")
-                        lines.append(SliceLabel(kin, bounds))
-                        tags.append(f"{kin.capitalize()}{bounds[0]:g}-{bounds[1]:g}")
-                    if pt_cut is not None:
-                        parts.append(f"DiMuon_Pt < {pt_cut}")
-                        lines.append(fr"$p^{{\mu\mu}}_{{T}} < {pt_cut:g}$ GeV")
-                        tags.append(f"DiMuonPt{pt_cut:g}GeV")
-                    selections.append({
-                        "expr": " && ".join(parts) or "true",
-                        # folder as in Histograms(): "MZFilters", the kind of slice, "NoFilter" without both
-                        "folder": "_".join((["MZFilters"] if mz else []) + ([kin.capitalize()] if kin else [])) or "NoFilter",
-                        "tag": "_".join(tags) or "NoFilter",
-                        "lines": lines or ["No cut"],
-                        "kin": kin,
-                    })
+    # {"expr", "lines", "tag", "folder", "kin"} of each DY selection (selection.py)
+    selections = [DYSelection(*sel, no_cut_label="No cut") for sel in SelectionGrid(list(dict.fromkeys(kin_filter or [])), pt_cuts)]
     n_sel = len(selections)
     print(f"\nEnhancementFactorComparison: {len(observables)} observables x {n_sel} DY selections in one event loop, x axis {axis}")
-    sel_code = "ROOT::RVecD s; " + " ".join(f"if ({sel['expr']}) s.push_back({i});" for i, sel in enumerate(selections)) + " return s;"
+    sel_code = SelectionCode(selections)
 
     # ---- samples; with the axis "IP" the impact parameter b of each observable ----
     samples = {"DataDY": (df_SingleMuon_var, 1.0), "MCDY": (df_MCDYJets_var, 1.0)}  # DY-like: name: (dataframe, scale)
@@ -2431,7 +2324,7 @@ def EnhancementFactorComparison(sample_set, variables, kin_filter, pt_cuts, out_
             background_samples.append(sample)
     minbias_samples = {"MinBias": df_MinBias_var, "MCMinBias": df_MCMinBias_var}
 
-    x_column = {var: f"PFSelection_{var}" for var in observables}
+    x_column = {var: Column(var) for var in observables}
     x_edges = {var: [float(x) for x in OBS_EDGES[var]] for var in observables}
     if axis == "IP":
         maps = IPQuantileMaps(observables, minbias_samples, maxevents, "EnhancementFactorComparison")
@@ -2571,13 +2464,12 @@ def EnhancementFactorComparison(sample_set, variables, kin_filter, pt_cuts, out_
         # weights with -scale, T_k and the sum of squared weights with scale^2 (statistical uncertainties in quadrature)
         data = Sums("DataDY", var)
         data_yield = data["w"].sum(axis=0)  # per selection, before the subtraction
-        for sample in background_samples:
-            scale = samples[sample][1]
-            bkg = Sums(sample, var)
+        bkg_sums = [(samples[sample][1], Sums(sample, var)) for sample in background_samples]
+        if bkg_sums:
             for m in MOMENTS:
-                data[m] = data[m] - scale * bkg[m]
+                data[m] = Subtract(data[m], [(scale, bkg[m]) for scale, bkg in bkg_sums])
             for m in MOMENTS_W2 + ("w_sumw2",):
-                data[m] = data[m] + scale ** 2 * bkg[m]
+                data[m] = AddSquared(data[m], [(scale, bkg[m]) for scale, bkg in bkg_sums])
         mc = Sums("MCDY", var)
         minbias = {name: Sums(name, var) for name in minbias_samples}
 
@@ -2608,7 +2500,7 @@ def EnhancementFactorComparison(sample_set, variables, kin_filter, pt_cuts, out_
                 print(f"Skipping {obs_tag} {sel['tag']}: no DY events")
                 continue
             if background_samples and data_yield[i_sel] > 0:
-                print(f"\n{obs_tag} {sel['tag']}: subtracted backgrounds are {(1 - dy['w'].sum() / data_yield[i_sel]) * 100:.2f}% of the DY data")
+                print(f"\n{obs_tag} {sel['tag']}: subtracted backgrounds are {SubtractedShare(data_yield[i_sel], dy['w'].sum()) * 100:.2f}% of the DY data")
             inv_dy, inv_mc = InverseVariance(dy), InverseVariance(mc_dy)
             sel_curves = {
                 ("xs", "data"): CrossSectionRatio(dy, minbias["MinBias"]),
@@ -2982,8 +2874,7 @@ def SigmaEffNew(sample_set, variables, pt_cuts, out_suffix, binweight,
     df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var = sample_set.DataFrames()  # samples.py
 
     t_start = time.time()
-    skipped = ("PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality")
-    observables = [v for v in dict.fromkeys(variables) if not v.startswith("DiMuon_") and v not in skipped]
+    observables = EventActivityObservables(dict.fromkeys(variables))
     x_axes = list(dict.fromkeys(x_axes or []))
     second_slices = list(dict.fromkeys(second_slices or [None]))
     kin_filter = list(dict.fromkeys(kin_filter or []))
@@ -3000,10 +2891,6 @@ def SigmaEffNew(sample_set, variables, pt_cuts, out_suffix, binweight,
     # ---- slices of the plots per observable (selections.yaml, sigmaeffnew_slices): [low, high[; "expr" only for the
     # printout ----
     SLICES = SIGMAEFFNEW_SLICES
-
-    def Inclusive(bins):
-        # the slices that contain other slices (dimuon pT 0-2, 0-4 GeV)
-        return [b for b in bins if any(o != b and b[0] <= o[0] and o[1] <= b[1] for o in bins)]
 
     def SliceFilter(kind, bounds):
         return f"{SLICES[kind]['expr']} >= {bounds[0]} && {SLICES[kind]['expr']} < {bounds[1]}"
@@ -3047,17 +2934,9 @@ def SigmaEffNew(sample_set, variables, pt_cuts, out_suffix, binweight,
                                           "x_slices": x_slices, "series_slices": series_slices, "sel": sel})
 
     def AllObservablesSelections():
-        # the DY selections of the plots of all observables: (mz, quantity, bounds, pT cut)
-        pt_inclusive_kin = Inclusive(KIN_SLICES["pt"])
-        for mz in (False, True):
-            for kin in [None] + kin_filter:
-                for bounds in ([None] if kin is None else [b for b in KIN_SLICES[kin] if not (kin == "pt" and b in pt_inclusive_kin)]):
-                    if kin == "mass" and mz:
-                        if bounds[1] <= MASS_WINDOW[0] or bounds[0] >= MASS_WINDOW[1]:
-                            continue  # empty with the mass window
-                        bounds = (max(bounds[0], MASS_WINDOW[0]), min(bounds[1], MASS_WINDOW[1]))  # the part inside of it
-                    for pt_cut in ([None] if kin == "pt" else pt_cut_list):
-                        yield mz, kin, bounds, pt_cut
+        # the DY selections of the plots of all observables: (mz, quantity, bounds, pT cut); without the dimuon pT slices
+        # that contain others, with the mZ filters the mass slices cut to the mass window (selection.py)
+        yield from SelectionGrid(kin_filter, pt_cut_list, clip_mass=True, skip_inclusive_pt=True)
 
     all_obs_plots = {}  # plots of all observables: (mz, quantity, pT cut): [(bounds, selection)]
     if "allobservables" in kinds:
@@ -3106,8 +2985,7 @@ def SigmaEffNew(sample_set, variables, pt_cuts, out_suffix, binweight,
     if not hasattr(ROOT, sel_function):
         ROOT.gInterpreter.Declare(f"ROOT::RVecD {sel_function}(bool mz, double mass, double absy, double pt, double ht)\n"
                                   f"{{\n    ROOT::RVecD s;\n{body}\n    return s;\n}}")
-    muon_pt_filter = " && ".join(f"{m}_pt0 > {MUON_PT_CUT[0]} && {m}_pt0 < {MUON_PT_CUT[1]}" for m in ["trigMuons", "nonTrigMuons"])
-    mz_expr = f"{muon_pt_filter} && DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]}"
+    mz_expr = MZ_FILTER  # the filters of the mZ analysis (selection.py)
 
     # ---- quantile maps and MinBias b histograms: from the cache, the others from one pass over each MinBias sample ----
     b_bins = array.array("d", np.linspace(0, 1, 20))
@@ -3254,11 +3132,9 @@ def SigmaEffNew(sample_set, variables, pt_cuts, out_suffix, binweight,
             continue
         data = Contents(dy_ptrs["SingleMuon"][var].GetValue())
         data_yield = data.sum(axis=0)
-        background_yield = np.zeros(n_sel)
-        for sample, _, scale in backgrounds:
-            h_bkg = Contents(dy_ptrs[sample][var].GetValue()) * scale  # to xsec * lumi
-            background_yield += h_bkg.sum(axis=0)
-            data = data - h_bkg
+        bkg = [(scale, Contents(dy_ptrs[sample][var].GetValue())) for sample, _, scale in backgrounds]  # scale: to xsec * lumi
+        background_yield = Yield(bkg, n_sel)
+        data = Subtract(data, bkg)
         if background_share is None:
             with np.errstate(divide="ignore", invalid="ignore"):
                 background_share = background_yield / data_yield
