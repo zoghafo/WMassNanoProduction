@@ -1,17 +1,22 @@
 # Samples of the plotting code, read by config.py. File names are relative to input_dir of paths.yaml.
 
-# The four main samples, in this order (MakeDataframes() reads them by position): the selected-event file and, for the
-# MC normalisation, the event-count file: "lumi" row (/fb) of SingleMuon, "weight_sum" row of MCDY
+# The four main samples, each with its role: data_DY (DY data), data_MB (MinBias data), MC_DY (DY MC), MC_MB (MinBias
+# MC), each role once, in any order. The selected-event file and, for the MC normalisation, the event-count file: "lumi"
+# row (/fb) of the DY data, "weight_sum" row of the DY MC
 main_samples:
   SingleMuon:  # DY data, with the 2016H v4 production of 6 Nov (16.81 /fb), job 569861
+    role: data_DY
     events: SingleMuon_SelectedEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections2.root
     normalisation: SingleMuon_TotalEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections2.txt
   MinBias:
+    role: data_MB
     events: MinBias_SelectedEvents_NewSelection_WRemnantsCorrections.root
   MCDY:
+    role: MC_DY
     events: MCDY_SelectedEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections.root
     normalisation: MCDY_TotalEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections.txt
   MCMinBias:
+    role: MC_MB
     events: MCMinBias_SelectedEvents_NewSelection_WRemnantsCorrections.root
 
 # Absolute DY MC normalisation as WRemnants (datagroups.py): MC * xsec * lumi * 1000 / weight_sum

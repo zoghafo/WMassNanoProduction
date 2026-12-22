@@ -13,13 +13,14 @@ import matplotlib.lines as mlines
 
 from config import (  # configuration, read from configurations/
     BACKGROUNDS, BINNING, IP_B_BINS, KIN_EXPR, KIN_LABEL_MPL, KIN_SLICES, MASS_WINDOW, MUON_PT_CUT,
-    SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_SLICES, VARIABLES, VARIABLESFORPYTHON, VARIANCE_EDGES, XSEC_DY, YIELD_VARIABLES,
+    SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_SLICES, VARIABLES, VARIABLESFORPYTHON, VARIANCE_EDGES, YIELD_VARIABLES,
 )
+from samples import LoadSamples, LumiLabel  # the samples: dataframes, MC normalisation
 from utils import (  # helper functions
-    ApplyQuantileAndIP, BackgroundDataframes, BuildQuantile, Cuts, InverseRapidityVariance, InverseVarianceRatio,
-    IPQuantileMaps, LogRatioRange, LumiLabel, MakeDataframes, MakeHist, MCScale, NormaliseHist, parse_pt_cuts,
-    PrintYields, SIGMAEFFNEW_MAPS, SigmaEffNewBookMinBias, SigmaEffNewCacheKey, SigmaEffNewCachePath,
-    SigmaEffNewDeclareMap, SigmaEffNewQuantileMap, SliceColours, VarianceCalculation,
+    ApplyQuantileAndIP, BuildQuantile, Cuts, InverseRapidityVariance, InverseVarianceRatio, IPQuantileMaps,
+    LogRatioRange, MakeHist, NormaliseHist, parse_pt_cuts, PrintYields, SIGMAEFFNEW_MAPS, SigmaEffNewBookMinBias,
+    SigmaEffNewCacheKey, SigmaEffNewCachePath, SigmaEffNewDeclareMap, SigmaEffNewQuantileMap, SliceColours,
+    VarianceCalculation,
 )
 
 ROOT.gROOT.SetBatch(True)
@@ -210,7 +211,7 @@ def PlotDataMCCMS(h_data, h_mc, var, extra_lines, output_name, cms_extra="Privat
     canvas.SaveAs(output_name)
     canvas.Close()
 
-def Histograms(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, kin_filter, ratio, axis, out_suffix, q_bins, b_bins, overlay_filters=False, maxevents=None, mz_filters=False, yscales=("linear",), oneplot=False, ef_vs_ip=False):
+def Histograms(sample_set, variables, kin_filter, ratio, axis, out_suffix, q_bins, b_bins, overlay_filters=False, maxevents=None, mz_filters=False, yscales=("linear",), oneplot=False, ef_vs_ip=False):
     # ef_vs_ip: instead of the histograms, the enhancement factor DY / MinBias against the impact parameter, all observables
     # on one plot, one plot per DY selection (EnhancementFactorVsIP below)
     # yscales: y axis of the first pad of the observables compared to MinBias, "linear" and / or "log" (one file each,
@@ -218,11 +219,13 @@ def Histograms(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_
     # oneplot: instead of one plot per slice, one plot per quantity of kin_filter (each on its own, not combined) with the
     # Data and MC MinBias, the DY without slice and the DY in every slice of that quantity (OnePlot below). Only the
     # observables compared to MinBias: the DiMuon_* variables are skipped
+    df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var = sample_set.DataFrames()  # samples.py
+
     if oneplot and not kin_filter:
         print("--oneplot needs the quantities to slice (--kin-filter): making the plots without slices instead")
         oneplot = False
 
-    mc_scale_DY = MCScale(df_MCDYJets_var, "MCDY", XSEC_DY)
+    mc_scale_DY = sample_set.MCScale()
 
     # filters of the WRemnants mZ analysis: both muons inside the muon pT window (corrected pT, saved by
     # NanoAOD_EventSelection2.py) and the dimuon mass window. Always applied to the DiMuon_* plots (Data vs. MC); applied to
@@ -246,7 +249,7 @@ def Histograms(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_
     # Per sample: "dimuon" with the filters of the DiMuon_* plots (muon pT and mass window), "vs_minbias" with the filters of
     # the DY of the observables compared to MinBias (muon pT and mass window only with mz_filters), "scale" = xsec * lumi
     df_backgrounds = {}  # name: {sample: {"dimuon": dataframe, "vs_minbias": dataframe, "scale": scale}}
-    for bkg_name, samples in BackgroundDataframes(mc_scale_DY, maxevents).items():
+    for bkg_name, samples in sample_set.Backgrounds(mc_scale_DY).items():
         df_backgrounds[bkg_name] = {}
         for sample, (df_bkg, mc_scale_bkg) in samples.items():
             df_bkg_mz = df_bkg.Filter(muon_pt_filter, "WRemnants muon pT")
@@ -1697,7 +1700,7 @@ def Histograms(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_
             canvas.Close()
 
 
-def RapidityVarianceMethod(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, out_suffix, weight, maxevents=None, mz_filters=False, pt_cuts=(None,), kin_filter=(), axis="raw", plots=("perobservable", "allobservables")):
+def RapidityVarianceMethod(sample_set, variables, out_suffix, weight, maxevents=None, mz_filters=False, pt_cuts=(None,), kin_filter=(), axis="raw", plots=("perobservable", "allobservables")):
     # Inverse of the variance of the event rapidity y_had per bin of an event-activity observable: DY (data minus the MC
     # backgrounds, and MC) and MinBias (data and MC), without and with the normalisation to <1/Var>_MB. Below each plot
     # the ratio Data / MC of DY and of MinBias.
@@ -1726,6 +1729,8 @@ def RapidityVarianceMethod(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, d
     # One event loop for everything: each DY event gets the list of the selections it passes (RapVar_sel). Per DY sample,
     # observable and sum one TH2D, observable bin x selection, filled once per selection the event passes; MinBias one TH1D
     # per observable and sum. All booked first and filled by one RunGraphs call: each file is read once.
+    df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var = sample_set.DataFrames()  # samples.py
+
     start_time = time.time()
     if axis not in ("raw", "IP"):
         print(f"RapidityVarianceMethod: --axis {axis} is not supported, only 'raw' and 'IP': no plots")
@@ -1786,9 +1791,9 @@ def RapidityVarianceMethod(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, d
     # backgrounds (BACKGROUNDS) with the same columns and selections as the DY MC, subtracted from the DY data below, each
     # sample scaled to its xsec * lumi (Events as the data). Only with the absolute normalisation (BackgroundDataframes).
     # {background: {sample: (dataframe, scale)}}
-    mc_scale_DY = MCScale(df_MCDYJets_var, "MCDY", XSEC_DY)
+    mc_scale_DY = sample_set.MCScale()
     df_backgrounds = {bkg_name: {sample: (VarianceCalculation(df_bkg, sample, weight), scale) for sample, (df_bkg, scale) in samples.items()}
-                      for bkg_name, samples in BackgroundDataframes(mc_scale_DY, maxevents).items()}
+                      for bkg_name, samples in sample_set.Backgrounds(mc_scale_DY).items()}
 
     df_SingleMuon_var = VarianceCalculation(df_SingleMuon_var, "SingleMuon", weight)
     df_MinBias_var = VarianceCalculation(df_MinBias_var, "MinBias", weight)
@@ -2284,7 +2289,7 @@ def RapidityVarianceMethod(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, d
 
 
 
-def EnhancementFactorComparison(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, kin_filter, pt_cuts, out_suffix, maxevents=None, axis="raw", plots=("perobservable", "allobservables")):
+def EnhancementFactorComparison(sample_set, variables, kin_filter, pt_cuts, out_suffix, maxevents=None, axis="raw", plots=("perobservable", "allobservables")):
     # Enhancement factor of the DY w.r.t. MinBias from the two methods, Data and MC, on one plot per observable and DY
     # selection:
     #   - cross section ratio (ratio pad of Histograms()): E(x) = (1/N_DY dN_DY/dx) / (1/N_MB dN_MB/dx)
@@ -2325,6 +2330,8 @@ def EnhancementFactorComparison(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_v
     # observable and sum (MOMENTS, MOMENTS_W2) one TH2D, observable bin x selection, filled once per selection the event
     # passes; MinBias one TH1D. All booked first and filled by one RunGraphs call: each file is read once, the files in
     # parallel.
+    df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var = sample_set.DataFrames()  # samples.py
+
     start_time = time.time()
     if axis not in ("raw", "IP"):
         print(f"EnhancementFactorComparison: --axis {axis} is not supported, only 'raw' and 'IP': no plots")
@@ -2418,7 +2425,7 @@ def EnhancementFactorComparison(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_v
     # ---- samples; with the axis "IP" the impact parameter b of each observable ----
     samples = {"DataDY": (df_SingleMuon_var, 1.0), "MCDY": (df_MCDYJets_var, 1.0)}  # DY-like: name: (dataframe, scale)
     background_samples = []
-    for bkg_samples in BackgroundDataframes(MCScale(df_MCDYJets_var, "MCDY", XSEC_DY), maxevents).values():
+    for bkg_samples in sample_set.Backgrounds(sample_set.MCScale()).values():
         for sample, (df_bkg, scale) in bkg_samples.items():
             samples[sample] = (df_bkg, scale)
             background_samples.append(sample)
@@ -2939,7 +2946,7 @@ def EnhancementFactorComparison(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_v
 # the impact parameter and their cache) are in utils.py
 # ----------------------------------------------------------------------------------------------------------------------
 
-def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, pt_cuts, out_suffix, binweight,
+def SigmaEffNew(sample_set, variables, pt_cuts, out_suffix, binweight,
                 x_axes=("mass", "rapidity", "pt"), second_slices=(None, "mass", "rapidity", "pt"), kin_filter=(),
                 kinds=("perobservable", "allobservables", "localperobservable", "localallobservables"), maxevents=None, use_cache=True):
     # --mode sigmaeffnew, all plots in one job:
@@ -2972,6 +2979,8 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     #   samples; with the cache 1 over the DY samples only.
     # Differences to the removed SigmaEff(): no point where no DY is left (sum <= 0 after the background subtraction, where it
     # plots an unnormalised value), and the dimuon pT cuts are not rounded to integers.
+    df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var = sample_set.DataFrames()  # samples.py
+
     t_start = time.time()
     skipped = ("PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality")
     observables = [v for v in dict.fromkeys(variables) if not v.startswith("DiMuon_") and v not in skipped]
@@ -3160,7 +3169,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
         return booked
 
     # backgrounds (BACKGROUNDS), subtracted from the DY data, each to xsec * lumi
-    backgrounds = [(sample, df, scale) for samples in BackgroundDataframes(MCScale(df_MCDYJets_var, "MCDY", XSEC_DY), maxevents).values()
+    backgrounds = [(sample, df, scale) for samples in sample_set.Backgrounds(sample_set.MCScale()).values()
                    for sample, (df, scale) in samples.items()]
     data_label = "(Data DY $-$ MC Bkg.)/MinBias" if backgrounds else "Data DY/MinBias"
     mc_label = "MC DY/MinBias"
@@ -3955,7 +3964,7 @@ def main():
 
     pprint.pprint(vars(args))
 
-    df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias = MakeDataframes(args.maxevents)
+    sample_set = LoadSamples(args.maxevents)  # the four main samples (samples.py)
 
     if args.no_plot:
         print("Selections finished. Plotting disabled by --no-plot.")
@@ -3963,23 +3972,23 @@ def main():
 
     # sigma_eff of the observables, all plots in one job
     if args.mode == "sigmaeffnew":
-        SigmaEffNew(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.pt_cuts, args.output_suffix, args.binweight,
+        SigmaEffNew(sample_set, args.vars, args.pt_cuts, args.output_suffix, args.binweight,
                     x_axes=args.x_axes, second_slices=[None if s == "none" else s for s in args.second_slices],
                     kin_filter=args.kin_filter, kinds=args.sigmaeff_plots, maxevents=args.maxevents,
                     use_cache=not args.no_quantile_cache)
 
     if args.mode in ["histograms", "all"]:
-        Histograms(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.kin_filter, args.ratio, args.axis, args.output_suffix, args.q_bins, args.b_bins, maxevents=args.maxevents, mz_filters=args.mz_filters, yscales=args.yscale, oneplot=args.oneplot, ef_vs_ip=args.ef_vs_ip)
+        Histograms(sample_set, args.vars, args.kin_filter, args.ratio, args.axis, args.output_suffix, args.q_bins, args.b_bins, maxevents=args.maxevents, mz_filters=args.mz_filters, yscales=args.yscale, oneplot=args.oneplot, ef_vs_ip=args.ef_vs_ip)
 
     if args.mode in ["variancemethod", "all"]:
-        RapidityVarianceMethod(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.output_suffix, args.weight, maxevents=args.maxevents,
+        RapidityVarianceMethod(sample_set, args.vars, args.output_suffix, args.weight, maxevents=args.maxevents,
                                mz_filters=args.mz_filters, pt_cuts=args.pt_cuts, kin_filter=args.kin_filter, axis=args.axis,
                                plots=args.variance_plots)
 
     # enhancement factor from the histogram ratio and from the rapidity variance method on one plot, for every kinematic
     # variation (no slice, the --kin-filter slices, without and with the mZ filters, each --pt-cuts) in one event loop
     if args.mode == "efcomparison":
-        EnhancementFactorComparison(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.kin_filter, args.pt_cuts, args.output_suffix,
+        EnhancementFactorComparison(sample_set, args.vars, args.kin_filter, args.pt_cuts, args.output_suffix,
                                     maxevents=args.maxevents, axis=args.axis, plots=args.variance_plots)
 
     # if args.mode in ["pocketformularatio", "all"]:

@@ -1,7 +1,7 @@
 """Configuration of the plotting code, read from the YAML files in configurations/.
 
     paths.yaml        input folder, scratch folder, folder of the quantile-map cache
-    samples.yaml      the four main samples, the DY cross section, the backgrounds
+    samples.yaml      the four main samples and their roles, the DY cross section, the backgrounds
     selections.yaml   cuts of the mZ analysis, kinematic slices, slices of SigmaEffNew()
     observables.yaml  labels and binning of the observables, binning of the variance method, b~ bins
     plots.yaml        yield printout and the CMS reference yields
@@ -145,21 +145,33 @@ SIGMAEFFNEW_CACHE_DIR = os.path.join(CODE_DIR, Text("paths.yaml: quantile_map_ca
 _samples = Keys("samples.yaml", Load("samples.yaml"),
                 ("main_samples", "xsec_dy", "tau_branching_ratios", "background_suffix", "backgrounds"))
 
-# the four main samples, read by position in MakeDataframes()
-DATASETS = list(Mapping("samples.yaml: main_samples", _samples["main_samples"]))
-if DATASETS != ["SingleMuon", "MinBias", "MCDY", "MCMinBias"]:
-    raise ConfigError(f"samples.yaml: main_samples must be SingleMuon, MinBias, MCDY, MCMinBias in this order, got {DATASETS}")
-FILES = []
-NORMALISATION_FILES = {}  # event-count files: "lumi" row (/fb) of SingleMuon, "weight_sum" row of MCDY and the backgrounds
-for _name, _sample in _samples["main_samples"].items():
+# the four main samples by role: MAIN_SAMPLES {role: name}, and their names (DATASETS) and selected-event files (FILES) in
+# the order of ROLES, the order in which MakeDataframes() reads FILES
+ROLES = ("data_DY", "data_MB", "MC_DY", "MC_MB")
+MAIN_SAMPLES = {}
+_files = {}
+NORMALISATION_FILES = {}  # event-count files: "lumi" row (/fb) of the DY data, "weight_sum" row of the DY MC and the backgrounds
+for _name, _sample in Mapping("samples.yaml: main_samples", _samples["main_samples"]).items():
     _where = f"samples.yaml: main_samples: {_name}"
-    Keys(_where, _sample, ("events",), ("normalisation",))
-    FILES.append(f"{INPUT_DIR}/{Text(_where, _sample['events'])}")
+    Keys(_where, _sample, ("role", "events"), ("normalisation",))
+    _role = Text(f"{_where}: role", _sample["role"])
+    if _role not in ROLES:
+        raise ConfigError(f"{_where}: role must be one of {list(ROLES)}, got {_role!r}")
+    if _role in MAIN_SAMPLES:
+        raise ConfigError(f"{_where}: role {_role} is also the role of {MAIN_SAMPLES[_role]}")
+    MAIN_SAMPLES[_role] = _name
+    _files[_role] = f"{INPUT_DIR}/{Text(f'{_where}: events', _sample['events'])}"
     if "normalisation" in _sample:
-        NORMALISATION_FILES[_name] = f"{INPUT_DIR}/{Text(_where, _sample['normalisation'])}"
-for _name in ("SingleMuon", "MCDY"):
-    if _name not in NORMALISATION_FILES:
-        raise ConfigError(f"samples.yaml: main_samples: {_name} needs a normalisation file")
+        NORMALISATION_FILES[_name] = f"{INPUT_DIR}/{Text(f'{_where}: normalisation', _sample['normalisation'])}"
+_missing = [_role for _role in ROLES if _role not in MAIN_SAMPLES]
+if _missing:
+    raise ConfigError(f"samples.yaml: main_samples: no sample with the role {_missing}")
+MAIN_SAMPLES = {_role: MAIN_SAMPLES[_role] for _role in ROLES}
+DATASETS = list(MAIN_SAMPLES.values())
+FILES = [_files[_role] for _role in ROLES]
+for _role in ("data_DY", "MC_DY"):
+    if MAIN_SAMPLES[_role] not in NORMALISATION_FILES:
+        raise ConfigError(f"samples.yaml: main_samples: {MAIN_SAMPLES[_role]} ({_role}) needs a normalisation file")
 
 # absolute DY MC normalisation as WRemnants (datagroups.py): MC * xsec * lumi * 1000 / weight_sum
 XSEC_DY = Number("samples.yaml: xsec_dy", _samples["xsec_dy"])  # pb

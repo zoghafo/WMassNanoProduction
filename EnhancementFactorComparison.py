@@ -29,7 +29,7 @@ import numpy as np
 import ROOT
 
 from config import MASS_WINDOW, MUON_PT_CUT, XSEC_DY
-from utils import BackgroundDataframes, MakeDataframes, MCScale
+from samples import BackgroundDataframes, MakeDataframes, MCScale
 
 # bins of the observables (RapidityVarianceMethod()), shared by both methods
 OBS_EDGES = {

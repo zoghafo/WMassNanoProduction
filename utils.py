@@ -1,8 +1,9 @@
 """Helper functions of NanoAOD_Plotting.py.
 
-Dataframes, histograms and their normalisation, yields, quantile maps of the impact parameter (and their cache), the
-rapidity variance, axis styling, slice colours. The configuration (files, backgrounds, cuts, observables, binning) is in
-config.py, read from configurations/; the plotting functions, parse_args() and main() are in NanoAOD_Plotting.py.
+Histograms and their normalisation, yields, quantile maps of the impact parameter (and their cache), the rapidity
+variance, axis styling, slice colours. The samples (dataframes and MC normalisation) are in samples.py; the configuration
+(files, backgrounds, cuts, observables, binning) is in config.py, read from configurations/; the plotting functions,
+parse_args() and main() are in NanoAOD_Plotting.py.
 """
 import array
 import ctypes
@@ -19,36 +20,13 @@ import ROOT
 from matplotlib.colors import to_hex
 from matplotlib.ticker import FuncFormatter
 
-from config import (
-    BACKGROUND_FILES, BACKGROUNDS, BINNING, CMS_GROUPS_MLL, CMS_YIELDS_MLL, FILES, IP_B_BINS, NORMALISATION_FILES,
-    SIGMAEFFNEW_CACHE_DIR, XSEC_DY,
-)
+from config import BINNING, CMS_GROUPS_MLL, CMS_YIELDS_MLL, FILES, IP_B_BINS, SIGMAEFFNEW_CACHE_DIR
+from samples import MakeDataframes  # part of the cache key of the quantile maps (SigmaEffNewCacheKey)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Helper functions
 # ----------------------------------------------------------------------------------------------------------------------
-
-def MakeDataframes(maxevents=None):
-
-    df_SingleMuon = ROOT.RDataFrame("Events", FILES[0])
-    df_MinBias = ROOT.RDataFrame("Events", FILES[1])
-    df_MCDYJets = ROOT.RDataFrame("Events", FILES[2])
-    df_MCMinBias = ROOT.RDataFrame("Events", FILES[3])
-    # print("DataFrames created for SingleMuon, MinBias, MCDY, and MCMinBias datasets.")
-
-    if maxevents is not None:
-        print(f"\nProcessing only the first {maxevents} Events from each file.")
-        print("\n-------------------------------------------\n")
-        df_SingleMuon = df_SingleMuon.Range(maxevents)
-        df_MinBias = df_MinBias.Range(maxevents)
-        df_MCDYJets = df_MCDYJets.Range(maxevents)
-        df_MCMinBias = df_MCMinBias.Range(maxevents)
-
-    # One MC DY event has genWeight ~3e16 (all others < 1e5): veto generator weight outliers
-    df_MCDYJets = df_MCDYJets.Filter("std::abs(genWeight) < 1e6", "genWeight outlier veto")
-
-    return df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias
 
 def DiMuonPtCut(df, pt_cut):
     df = df.Filter(f"DiMuon_Pt < {pt_cut}")
@@ -119,65 +97,6 @@ def NormaliseHist(hist, width=False):
     else:
         print(f"Warning: histogram '{hist.GetName()}' has zero integral; skipping normalization")
     hist.SetStats(0)
-
-def MCScale(df_MC, sample="MCDY", xsec=XSEC_DY):
-    # xsec [pb] * lumi [/fb] * 1000 / weight_sum of the MC sample (key of NORMALISATION_FILES), or None (MC is then scaled to the data yield)
-    files = {name: NORMALISATION_FILES[name] for name in ["SingleMuon", sample]}
-    if "nominal_weight" not in df_MC.GetColumnNames():
-        print(f"Absolute MC normalisation off: the {sample} file has no nominal_weight")
-        return None
-    try:
-        lumi = pd.read_csv(files["SingleMuon"], delimiter="\t", index_col=0).loc["lumi"].iloc[0]
-        weight_sum = pd.read_csv(files[sample], delimiter="\t", index_col=0).loc["weight_sum"].iloc[0]
-    except (FileNotFoundError, KeyError):
-        print(f"Absolute MC normalisation off: no lumi / weight_sum row in {files}")
-        return None
-    if pd.isna(lumi) or pd.isna(weight_sum):
-        print(f"Absolute MC normalisation off: empty lumi / weight_sum in {files}")
-        return None
-
-    scale = xsec * float(lumi) * 1000 / float(weight_sum)
-    print(f"Absolute MC normalisation of {sample}: {xsec:.6g} pb * {float(lumi):.4f} /fb * 1000 / {float(weight_sum):.6g} = {scale:.6g}")
-    return scale
-
-
-def BackgroundDataframes(mc_scale_DY, maxevents=None):
-    # Selected events of the backgrounds (BACKGROUNDS) with the genWeight outlier veto of the DY MC (MakeDataframes), and the
-    # xsec * lumi scale of each sample: {background: {sample: (dataframe, scale)}}. No other cuts: each plot applies those of
-    # the DY MC the backgrounds are added to. Only with the absolute normalisation of the DY MC (mc_scale_DY): if the DY MC
-    # is scaled to the data yield, the plots show the DY MC alone. A background is used only if all its samples are there
-    backgrounds = {}
-    if mc_scale_DY is None:
-        print("Backgrounds off: no absolute normalisation of the DY MC")
-        return backgrounds
-    for bkg_name, bkg in BACKGROUNDS.items():
-        samples = {}
-        for sample, xsec in bkg["samples"].items():
-            if not os.path.exists(BACKGROUND_FILES[sample]):
-                print(f"{bkg_name} background off: {BACKGROUND_FILES[sample]} not found")
-                break
-            df_bkg = ROOT.RDataFrame("Events", BACKGROUND_FILES[sample])
-            if maxevents is not None:
-                df_bkg = df_bkg.Range(maxevents)
-            df_bkg = df_bkg.Filter("std::abs(genWeight) < 1e6", "genWeight outlier veto")  # as the DY MC (MakeDataframes)
-            mc_scale_bkg = MCScale(df_bkg, sample, xsec)
-            if mc_scale_bkg is None:
-                print(f"{bkg_name} background off: no absolute normalisation of {sample}")
-                break
-            samples[sample] = (df_bkg, mc_scale_bkg)
-        else:
-            backgrounds[bkg_name] = samples
-    return backgrounds
-
-
-def LumiLabel():
-    # "<lumi> fb^{-1} (13 TeV)" from the SingleMuon normalisation file, "(13 TeV)" if the lumi is not available
-    try:
-        lumi = pd.read_csv(NORMALISATION_FILES["SingleMuon"], delimiter="\t", index_col=0).loc["lumi"].iloc[0]
-    except (FileNotFoundError, KeyError):
-        return "(13 TeV)"
-    return "(13 TeV)" if pd.isna(lumi) else f"{float(lumi):.1f} fb^{{-1}} (13 TeV)"
-
 
 def YieldAndError(hist):
     # number of events and its uncertainty in the plotted range; the histograms are per GeV, so integrate with the bin widths
