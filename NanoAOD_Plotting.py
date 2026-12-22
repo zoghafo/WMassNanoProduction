@@ -13,14 +13,13 @@ import matplotlib.lines as mlines
 
 from utils import (  # configuration
     BACKGROUNDS, BINNING, IP_B_BINS, KIN_EXPR, KIN_LABEL_MPL, KIN_SLICES, MASS_WINDOW, MUON_PT_CUT,
-    SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_MAPS, VARIABLES, VARIABLESFORAVERAGE, VARIABLESFORPYTHON, XSEC_DY,
-    YIELD_VARIABLES,
+    SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_MAPS, VARIABLES, VARIABLESFORPYTHON, XSEC_DY, YIELD_VARIABLES,
 )
 from utils import (  # helper functions
-    ApplyQuantileAndIP, BackgroundDataframes, BuildAverageEventActivityObservable, BuildQuantile, Cuts, DiMuonPtCut,
-    InverseRapidityVariance, InverseVarianceRatio, IPQuantileMaps, LogRatioRange, LumiLabel, MakeDataframes, MakeHist,
-    MCScale, NormaliseHist, parse_pt_cuts, PrintYields, SigmaEffNewBookMinBias, SigmaEffNewCacheKey,
-    SigmaEffNewCachePath, SigmaEffNewDeclareMap, SigmaEffNewQuantileMap, SliceColours, VarianceCalculation,
+    ApplyQuantileAndIP, BackgroundDataframes, BuildQuantile, Cuts, InverseRapidityVariance, InverseVarianceRatio,
+    IPQuantileMaps, LogRatioRange, LumiLabel, MakeDataframes, MakeHist, MCScale, NormaliseHist, parse_pt_cuts,
+    PrintYields, SigmaEffNewBookMinBias, SigmaEffNewCacheKey, SigmaEffNewCachePath, SigmaEffNewDeclareMap,
+    SigmaEffNewQuantileMap, SliceColours, VarianceCalculation,
 )
 
 ROOT.gROOT.SetBatch(True)
@@ -1698,249 +1697,6 @@ def Histograms(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_
             canvas.Close()
 
 
-def AverageObservablesVsZpT(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, out_suffix):
-    pt_edges = array.array('d', [
-                                    0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5,
-                                    4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 25, 30, 35
-                                ])
-    n_bins = len(pt_edges) - 1
-
-    for var in variables:
-        var_name = f"PFSelection_{var}"
-
-        if var not in ["PFCands_Ht", "PFCands_Pt2sum", "PFCands_Psum", "PFCands_P2sum", "PFCands_InvariantMass", "nPFCands"]:
-            # Build average event activity observable per event
-            # continue
-            df_SingleMuon_var = BuildAverageEventActivityObservable(df_SingleMuon_var, var)
-            df_MinBias_var = BuildAverageEventActivityObservable(df_MinBias_var, var)
-            df_MCDYJets_var = BuildAverageEventActivityObservable(df_MCDYJets_var, var)
-            df_MCMinBias_var = BuildAverageEventActivityObservable(df_MCMinBias_var, var)
-            var_name = f"PFSelection_{var}_Mean"
-
-        canvas = ROOT.TCanvas(f"c_{var_name}")
-        canvas.SetBottomMargin(0.15)
-        canvas.SetLeftMargin(0.13)
-        canvas.SetRightMargin(0.05)
-
-
-
-
-        DY_profile = df_SingleMuon_var.Fill(ROOT.TProfile(f"p_{var_name}_DY", "pT [GeV]; <H_{T}> [GeV]", n_bins, pt_edges), ["DiMuon_Pt", var_name]).GetValue()
-        MCDY_profile = df_MCDYJets_var.Fill(ROOT.TProfile(f"p_{var_name}_MCDY", "pT [GeV]; <H_{T}> [GeV]", n_bins, pt_edges), ["DiMuon_Pt", var_name]).GetValue()
-
-        DY_profile.SetLineColor(ROOT.kViolet - 6)
-        DY_profile.SetLineWidth(2)
-        DY_profile.SetStats(0)
-
-        MCDY_profile.SetLineColor(ROOT.kViolet - 6)
-        MCDY_profile.SetLineWidth(2)
-        MCDY_profile.SetLineStyle(2)
-
-
-        DY_profile.SetTitle("")
-        DY_profile.GetXaxis().SetTitle("p^{#mu#mu}_{T} [GeV]")
-        DY_profile.GetXaxis().SetTitleSize(0.04)
-        DY_profile.GetXaxis().SetTitleOffset(1.3)
-        DY_profile.GetYaxis().SetTitle(f"<{VARIABLESFORAVERAGE[var][0]}> {VARIABLESFORAVERAGE[var][1]}")
-        DY_profile.GetYaxis().SetTitleSize(0.04)
-        DY_profile.GetYaxis().SetTitleOffset(1.2)
-
-        DY_profile.SetMaximum(max(DY_profile.GetMaximum(), MCDY_profile.GetMaximum()) * 1.2)
-        DY_profile.Draw("hist e")
-        MCDY_profile.Draw("hist e same")
-
-        legend = ROOT.TLegend(0.81, 0.78, 1.1, 0.89)
-        legend.SetBorderSize(0)
-        legend.SetFillStyle(0)
-        legend.SetTextSize(0.04)
-        legend.SetMargin(0.14)
-
-        legend.AddEntry(DY_profile, "#bf{DY}", "l")
-        legend.AddEntry(MCDY_profile, "#bf{MC DY}", "l")
-
-        legend.Draw()
-
-        # ── Zoom inset (bottom-right corner, 0–5 GeV) ────────────────────
-        # box = ROOT.TBox(0, DY_profile.GetMinimum(),
-        #                 5, DY_profile.GetMaximum() * 0.55)
-        # box.SetFillColorAlpha(ROOT.kGray, 0.15)
-        # box.SetLineColor(ROOT.kGray + 1)
-        # box.SetLineWidth(1)
-        # box.Draw()
-
-        inset = ROOT.TPad("inset", "", 0.1, 0.51, 0.62, 0.9)
-        inset.SetFillStyle(0)
-        inset.SetFrameFillStyle(0)
-        inset.SetFrameBorderMode(0)
-        inset.SetLeftMargin(0.18)
-        inset.SetRightMargin(0.04)
-        inset.SetBottomMargin(0.22)
-        inset.SetTopMargin(0.04)
-        inset.Draw()
-        inset.cd()
-
-        # Clone profiles and restrict x range
-        DY_zoom  = DY_profile.Clone(f"zoom_DY_{var_name}")
-        MCDY_zoom = MCDY_profile.Clone(f"zoom_MCDY_{var_name}")
-
-        DY_zoom.GetXaxis().SetRangeUser(0, 5)
-        DY_zoom.SetTitle("")
-        DY_zoom.GetXaxis().SetTitle("")
-        DY_zoom.GetXaxis().SetTitleSize(0.08)
-        DY_zoom.GetXaxis().SetTitleOffset(1.1)
-        DY_zoom.GetXaxis().SetLabelSize(0.07)
-        DY_zoom.GetYaxis().SetTitle("")
-        DY_zoom.GetYaxis().CenterTitle(True)
-        DY_zoom.GetYaxis().SetTitleSize(0.08)
-        DY_zoom.GetYaxis().SetTitleOffset(0.7)
-        DY_zoom.GetYaxis().SetLabelSize(0.07)
-        DY_zoom.SetStats(0)
-
-        def GetYMinMaxRangeZoom(hist1, hist2, ptmin, ptmax):
-            for hist in (hist1, hist2):
-                for bin in range(1, hist.GetNbinsX() + 1):
-                    pt = hist.GetBinCenter(bin)
-                    if pt < ptmin or pt > ptmax:
-                        continue
-                    bin1 = hist1.FindBin(pt)
-                    bin2 = hist2.FindBin(pt)
-
-                    if bin == 1:
-                        ymin_zoom = min(hist1.GetBinContent(bin1), hist2.GetBinContent(bin2))
-                        ymax_zoom = max(hist1.GetBinContent(bin1), hist2.GetBinContent(bin2))
-
-                    if hist1.GetBinContent(bin1) < ymin_zoom:
-                        ymin_zoom = hist1.GetBinContent(bin1)
-                    if hist1.GetBinContent(bin1) > ymax_zoom:
-                        ymax_zoom = hist1.GetBinContent(bin1)
-                    if hist2.GetBinContent(bin2) < ymin_zoom:
-                        ymin_zoom = hist2.GetBinContent(bin2)
-                    if hist2.GetBinContent(bin2) > ymax_zoom:
-                        ymax_zoom = hist2.GetBinContent(bin2)
-            return ymin_zoom * 0.98, ymax_zoom * 1.02
-        
-        ymin_zoom, ymax_zoom = GetYMinMaxRangeZoom(DY_zoom, MCDY_zoom, 0, 5)
-
-        DY_zoom.SetMinimum(ymin_zoom)
-        DY_zoom.SetMaximum(ymax_zoom)
-
-        DY_zoom.Draw("hist e")
-        MCDY_zoom.Draw("hist e same")
-
-        canvas.cd()
-
-
-
-            
-    
-
-        path = f"new_plots/AverageVsZpT"
-        output_name = f"{path}/{var}{out_suffix}.pdf"
-
-        os.makedirs(path, exist_ok=True)
-        canvas.SaveAs(output_name)
-        canvas.Close()
-
-
-def WeightDistributions(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, out_suffix):
-
-    # genWeight of the MiNNLO DY sample is about +-2350, of MinBias MC exactly 1; data has no genWeight
-    WEIGHTS = {
-        "genWeight": [121, -3025, 3025],
-        "nominal_weight": [201, -2.01, 2.01],
-    }
-    SAMPLES = [
-        (df_SingleMuon_var, "SingleMuon", "Data DY", ROOT.kViolet - 6, 1),
-        (df_MCDYJets_var, "MCDY", "MC DY", ROOT.kViolet - 6, 2),
-        (df_MinBias_var, "MinBias", "Data MinBias", ROOT.kOrange + 5, 1),
-        (df_MCMinBias_var, "MCMinBias", "MC MinBias", ROOT.kOrange + 5, 2),
-    ]
-
-    # book everything before the first GetValue, so every sample is read only once
-    h_ptrs = {}
-    for weight, bins in WEIGHTS.items():
-        for df, name, _, _, _ in SAMPLES:
-            if weight in df.GetColumnNames():
-                h_ptrs[(weight, name)] = df.Histo1D((f"h_{name}_{weight}", "", int(bins[0]), bins[1], bins[2]), weight)
-
-    for (weight, name), h_ptr in h_ptrs.items():
-        h = h_ptr.GetValue()
-
-        # move under/overflow into the edge bins so the weight tails stay visible
-        n_bins = h.GetNbinsX()
-        h.SetBinContent(1, h.GetBinContent(1) + h.GetBinContent(0))
-        h.SetBinContent(n_bins, h.GetBinContent(n_bins) + h.GetBinContent(n_bins + 1))
-        h.SetBinContent(0, 0)
-        h.SetBinContent(n_bins + 1, 0)
-
-    # one plot with the number of events, one normalised to unit area
-    for normalise in (False, True):
-        norm_tag = "_Normalised" if normalise else ""
-
-        canvas = ROOT.TCanvas(f"c_weights{norm_tag}", "", 1600, 700)
-        canvas.Divide(2, 1)
-        # PyROOT deletes objects without a Python reference, keep the drawn ones until SaveAs
-        keep = []
-
-        for i, weight in enumerate(WEIGHTS, start=1):
-            pad = canvas.cd(i)
-            pad.SetLogy()
-            pad.SetLeftMargin(0.13)
-            pad.SetRightMargin(0.06)
-            pad.SetBottomMargin(0.12)
-            pad.SetTopMargin(0.2)
-
-            # legend above the frame, so the y range can end just above the highest peak
-            legend = ROOT.TLegend(0.13, 0.82, 0.94, 0.97)
-            legend.SetNColumns(2)
-            legend.SetBorderSize(0)
-            legend.SetFillStyle(0)
-            legend.SetTextSize(0.04)
-            keep.append(legend)
-
-            hists = []
-            for _, name, label, colour, style in SAMPLES:
-                if (weight, name) not in h_ptrs:
-                    continue
-                h = h_ptrs[(weight, name)].GetValue().Clone(f"h_{name}_{weight}{norm_tag}")
-                if normalise:
-                    NormaliseHist(h)
-                h.SetStats(0)
-
-                h.SetLineColor(colour)
-                h.SetLineStyle(style)
-                h.SetLineWidth(2)
-                hists.append(h)
-                keep.append(h)
-
-                legend.AddEntry(h, f"#bf{{{label}}}", "l")
-
-            if weight == "genWeight":
-                legend.AddEntry(ROOT.nullptr, "Data: no genWeight", "")
-
-            frame = hists[0]
-            frame.SetTitle("")
-            frame.GetXaxis().SetTitle(f"{weight} (edge bins include under/overflow)")
-            frame.GetXaxis().SetTitleSize(0.045)
-            frame.GetYaxis().SetTitle("Number of Events (normalised)" if normalise else "Number of Events")
-            frame.GetYaxis().SetTitleSize(0.045)
-            frame.GetYaxis().SetTitleOffset(1.3)
-            frame.SetMinimum(min(h.GetMinimum(0) for h in hists) * 0.5)
-            frame.SetMaximum(max(h.GetMaximum() for h in hists) * 2)
-
-            frame.Draw("hist")
-            for h in hists[1:]:
-                h.Draw("hist same")
-            legend.Draw()
-
-        path = "new_plots/Weights"
-        output_name = f"{path}/WeightDistributions{norm_tag}{out_suffix}.pdf"
-
-        os.makedirs(path, exist_ok=True)
-        canvas.SaveAs(output_name)
-        canvas.Close()
-
-
 def RapidityVarianceMethod(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, out_suffix, weight, maxevents=None, mz_filters=False, pt_cuts=(None,), kin_filter=(), axis="raw", plots=("perobservable", "allobservables")):
     # Inverse of the variance of the event rapidity y_had per bin of an event-activity observable: DY (data minus the MC
     # backgrounds, and MC) and MinBias (data and MC), without and with the normalisation to <1/Var>_MB. Below each plot
@@ -3191,1348 +2947,20 @@ def EnhancementFactorComparison(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_v
     print(f"\nEnhancementFactorComparison: {n_plots} plots in {time.time() - start_time:.0f} s")
 
 
-def RapidityVarianceKinematics3D(df_SingleMuon_var, df_MCDYJets_var, out_suffix, weight):
-    """
-    3-variable heatmap: H_T (x) × kinematic variable (y) × 1/Var(y_had) (colour).
-
-    kinematic_axes : list of "mass" and/or "pt" — one figure is produced per entry.
-                     Defaults to ["mass", "pt"].
-
-    Only DY datasets are used because MinBias has no di-muon kinematics.
-    """
-    # df_SingleMuon_var = DiMuonPtCut(df_SingleMuon_var, 4)
-    # df_MCDYJets_var = DiMuonPtCut(df_MCDYJets_var, 4)
-
-    df_SingleMuon_var = VarianceCalculation(df_SingleMuon_var, "SingleMuon", weight)
-    df_MCDYJets_var   = VarianceCalculation(df_MCDYJets_var,   "MCDYJets",   weight)
-
-    datasets = [("DY", df_SingleMuon_var), ("MC DY", df_MCDYJets_var)]
-
-
-    Ht_edges   = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]
-    Ht_slices  = [(Ht_edges[i], Ht_edges[i+1]) for i in range(len(Ht_edges)-1)]
-    Ht_centers = [(lo + hi) / 2.0 for lo, hi in Ht_slices]
-    Ht_edges_arr = np.array(Ht_edges, dtype=float)
-
-    kinematic_axes = ["mass", "pt"]
-
-    KIN_BINS = {
-        "mass": [
-            (50, 70),
-            (70, 86),
-            (86, 96),
-            (96, 110),
-            (110, 130),
-            (130, 150),
-        ],
-        "pt": [
-            (0, 1),
-            (1, 2),
-            (2, 3),
-            (3, 4),
-            (4, 5),
-            (5, 6),
-            (6, 7),
-            (7, 8),
-            (8, 9),
-            (9, 10),
-        ],
-    }
-
-    KIN_COL = {
-        "mass": "DiMuon_Mass",
-        "pt": "DiMuon_Pt",
-    }
-    
-    KIN_LABEL = {
-        "mass": r"$m_{\mu\mu}\,[\mathrm{GeV}]$",
-        "pt": r"$p^{\mu\mu}_{T}\,[\mathrm{GeV}]$",
-    }
-
-    for ax in kinematic_axes:
-        if ax not in KIN_BINS:
-            raise ValueError(f"Unknown kinematic_axis '{ax}'. Choose 'mass' or 'pt'.")
-
-
-
-    """
-        stats_ptrs is a dictionary mapping (kin_axis, dataset_name) tuples to their corresponding ptr_grid (2D list of ResultPtr objects).
-
-        After the full loop over all kinematic axes and datasets, stats_ptrs contains 4 entries (2 axes × 2 datasets):
-
-        stats_ptrs
-        ├── ("mass", "DY")
-        │     ├── row 0  [mass: 50– 70]  →  [Stats(Ht:0-10), Stats(Ht:10-20), ..., Stats(Ht:110-120)]
-        │     ├── row 1  [mass: 70– 86]  →  [Stats(Ht:0-10), Stats(Ht:10-20), ..., Stats(Ht:110-120)]
-        │     ├── ...
-        │     └── row 5  [mass:130–150]  →  [Stats(Ht:0-10), Stats(Ht:10-20), ..., Stats(Ht:110-120)]
-        │
-        ├── ("mass", "MC DY")
-        │     └── (same structure as above, but for MC events)
-        │
-        ├── ("pt", "DY")
-        │     ├── row 0  [pt: 0–1]       →  [Stats(Ht:0-10), Stats(Ht:10-20), ..., Stats(Ht:110-120)]
-        │     ├── row 1  [pt: 1–2]       →  [Stats(Ht:0-10), Stats(Ht:10-20), ..., Stats(Ht:110-120)]
-        │     ├── ...
-        │     └── row 9  [pt: 9–10]      →  [Stats(Ht:0-10), Stats(Ht:10-20), ..., Stats(Ht:110-120)]
-        │
-        └── ("pt", "MC DY")
-            └── (same structure as above, but for MC events)
-
-        Total ResultPtr objects: (6+6+10+10) × 12 = 384 lazy pointers.
-
-        Access: stats_ptrs[(kin_axis, name)][i][j] → Stats pointer for events satisfying both the i-th kinematic bin and the j-th Ht bin, for the given dataset.
-    """
-    stats_ptrs = {}
-
-    #Loop over the kinematic filter: DiMuon_Pt and DiMuon_Mass, i.e. "pt" and "mass"
-    for kin_axis in kinematic_axes:
-
-        # Define the kinematic slices and the corresponding column name, i.e. DiMuon_Pt and DiMuon_Mass
-        kin_slices = KIN_BINS[kin_axis]
-        kin_col = KIN_COL[kin_axis]
-
-        # Loop over the datasets, i.e. DY and MCDY
-        for name, df in datasets:
-
-            # Define a fresh grid for this particular (kin_axis, dataset) combination to store the ResultPtr objects for each kinematic slice and Ht slice
-            # This will become a list of rows, where each row is a list of pointers corresponding to the Ht slices for a given kinematic slice
-            # It will look like this: 
-            """
-                ptr_grid is a 2D list (list of rows) built for a specific (kin_axis, dataset) pair.
-                Each row corresponds to one kinematic bin (e.g. a DiMuon_Mass or DiMuon_Pt slice),
-                and each element within that row is a ResultPtr for the variance of
-                PFSelection_PFCands_EventRapidity in a specific Ht bin.
-
-                After all kinematic bins are looped, ptr_grid has shape [n_kin_bins × n_Ht_bins].
-
-                Example for kin_axis="mass", dataset="DY"  →  6 rows × 12 columns:
-
-                                    Ht: 0–10    10–20    20–30    30–40  ...  110–120
-                                    ┌──────────────────────────────────────────────────
-                mass:  50– 70  (i=0) │  Stats()   Stats()  Stats()  Stats() ...  Stats()
-                mass:  70– 86  (i=1) │  Stats()   Stats()  Stats()  Stats() ...  Stats()
-                mass:  86– 96  (i=2) │  Stats()   Stats()  Stats()  Stats() ...  Stats()
-                mass:  96–110  (i=3) │  Stats()   Stats()  Stats()  Stats() ...  Stats()
-                mass: 110–130  (i=4) │  Stats()   Stats()  Stats()  Stats() ...  Stats()
-                mass: 130–150  (i=5) │  Stats()   Stats()  Stats()  Stats() ...  Stats()
-                                         (j=0)      (j=1)    (j=2)    (j=3)        (j=11)
-
-                Access: ptr_grid[i][j]  →  Stats pointer for events with
-                        KIN_BINS[kin_axis][i][0] ≤ kin_col < KIN_BINS[kin_axis][i][1]
-                        AND
-                        Ht_slices[j][0] ≤ PFSelection_PFCands_Ht < Ht_slices[j][1]
-
-                No computation is triggered here — ptr_grid holds lazy ResultPtr objects.
-                """
-
-            ptr_grid = []
-
-            # Loop over the kinematic slices, i.e. the bins in DiMuon_Pt or DiMuon_Mass
-            for kin_low, kin_high in kin_slices:
-                df_kin = df.Filter(f"{kin_col} >= {kin_low} && {kin_col} < {kin_high}")
-
-                # For each kinematic slice (i.e. each DiMuon_Pt or DiMuon_Mass bin), we will create a row in the grid that contains the ResultPtr objects for each Ht slice
-                # It will look like this: [[ptr_kin1_ht1, ptr_kin1_ht2, ...], [ptr_kin2_ht1, ptr_kin2_ht2, ...], ...]
-                """
-                    Per kinematic bin, i.e. a specific bin of DiMuon_Pt or DiMuon_Mass, we create a row in the grid.
-                    Each element in the row is a ResultPtr object representing the variance of PFSelection_PFCands_EventRapidity in a specific Ht bin.
-
-                    row = [
-                        Stats(Ht: 0–10),   Stats(Ht: 10–20),  Stats(Ht: 20–30),
-                        Stats(Ht: 30–40),  Stats(Ht: 40–50),  Stats(Ht: 50–60),
-                        Stats(Ht: 60–70),  Stats(Ht: 70–80),  Stats(Ht: 80–90),
-                        Stats(Ht: 90–100), Stats(Ht: 100–110), Stats(Ht: 110–120)
-                    ]
-                """
-                row = []
-
-                # Loop over the Ht slices, i.e. the bins in PFSelection_PFCands_Ht, and create a ResultPtr for the variance of PFSelection_PFCands_EventRapidity in that Ht slice
-                for ht_low, ht_high in Ht_slices:
-                    df_cell = df_kin.Filter(f"PFSelection_PFCands_Ht >= {ht_low} && " f"PFSelection_PFCands_Ht < {ht_high}")
-                    row.append(df_cell.Stats("PFSelection_PFCands_EventRapidity"))
-
-                # After processing all Ht slices for this kinematic slice, we append the row to the ptr_grid
-                ptr_grid.append(row)
-
-            stats_ptrs[(kin_axis, name)] = ptr_grid
-
-    # Single RunGraphs call — one event loop per df
-    all_ptrs = [ptr for grid in stats_ptrs.values() for row in grid for ptr in row]
-    
-    # Compute all pointers in parallel (one event loop per df)
-    ROOT.RDF.RunGraphs(all_ptrs)
-
-
-
-    for kin_axis in kinematic_axes:
-        kin_slices  = KIN_BINS[kin_axis]
-        kin_label   = KIN_LABEL[kin_axis]
-        kin_centers = [(lo + hi) / 2.0 for lo, hi in kin_slices]
-        kin_edges_arr = np.array(sorted(set(e for b in kin_slices for e in b)), dtype=float)
-
-        def extract_grid(name):
-            grid = np.zeros((len(kin_slices), len(Ht_slices)))
-            for i, (kin_low, kin_high) in enumerate(kin_slices):
-                for j, (ht_low, ht_high) in enumerate(Ht_slices):
-                    var = stats_ptrs[(kin_axis, name)][i][j].GetValue().GetVar()
-                    if var == 0:
-                        print(f"Warning: Var=0 for {name}, {kin_axis} in [{kin_low},{kin_high}), Ht in [{ht_low},{ht_high})")
-                    grid[i, j] = 1 / var if var != 0 else "None"
-            return grid
-
-        Data_grid = extract_grid("DY")
-        MC_grid = extract_grid("MC DY")
-
-        # Plot 
-        vmin = min(Data_grid.min(), MC_grid.min())
-        vmax = max(Data_grid.max(), MC_grid.max())
-        # vmax = 100
-
-        fig, (ax_Data, ax_MC) = plt.subplots(1, 2, figsize=(16, 6))
-
-        def draw_panel(ax, Z, title):
-            mesh = ax.pcolormesh(Ht_edges_arr, kin_edges_arr, Z, cmap='viridis', vmin=vmin, vmax=vmax)
-            cbar = fig.colorbar(mesh, ax=ax)
-            cbar.set_label(r"$1/\mathrm{Var}(y_\mathrm{had})$", fontsize=11)
-            ax.set_title(title, fontsize=14, fontweight='bold')
-            ax.set_xlabel(r"$H_T\,[\mathrm{GeV}]$", fontsize=12)
-            ax.set_ylabel(kin_label, fontsize=12)
-            ax.set_xticks(Ht_edges)
-            ax.set_xticklabels([str(e) for e in Ht_edges], ha='center', fontsize=8)
-            ax.set_yticks(kin_edges_arr)
-
-            threshold = (vmin + vmax) / 2.0
-            for i, y_c in enumerate(kin_centers):
-                for j, x_c in enumerate(Ht_centers):
-                    val = Z[i, j]
-                    txt_color = "white" if val < threshold else "black"
-                    ax.text(x_c, y_c, f"{val:.2f}", ha="center", va="center", color=txt_color, fontsize=8)
-
-        draw_panel(ax_Data, Data_grid, "Data DY")
-        draw_panel(ax_MC, MC_grid, "MC DY")
-
-        fig.suptitle("")
-        fig.tight_layout()
-
-        # Extract grids and plot one figure per kinematic axis
-        output_dir = "new_plots/RapidityVarianceMethod"
-        os.makedirs(output_dir, exist_ok=True)
-
-        output = (f"{output_dir}/RapidityVarianceKinematics3D_Ht_{kin_axis.capitalize()}{out_suffix}.pdf")
-        plt.savefig(output, bbox_inches='tight')
-        plt.close(fig)
-
-        print(f"\nSaved: {output}")
-
-
-def MomentumFractions(df_SingleMuon_var, df_MCDYJets_var, pt_cuts, out_suffix):
-
-    samples = [
-        ("DataDY", df_SingleMuon_var),
-        ("MCDY", df_MCDYJets_var),
-    ]
-    
-
-    for label, df in samples:
-
-        print(f"\n\n----------Processing Sample: {label}----------\n")
-
-        df = df.Redefine("DiMuon_xminll", "min(DiMuon_xmaxll, DiMuon_xminll)")
-        df = df.Redefine("DiMuon_xmaxll", "max(DiMuon_xmaxll, DiMuon_xminll)")
-
-        x_min_plot = 6e-4
-        y_min_plot = 1e-3
-
-        x_max_plot = 1e-1
-        y_max_plot = 6e-1
-        # min_plot = 1e-4
-
-
-        # print(f"Entries = {df.Count().GetValue()}\n")
-
-        for pt_cut in (pt_cuts or [None]):
-
-            if pt_cut is not None:
-                print(f"\nApplying diMuon pT cut: {pt_cut} GeV for mass-rapidity plot...")
-                df_cut = df.Filter(f"DiMuon_Pt < {pt_cut}")
-                # print(f"Entries after {pt_cut} GeV pT cut = {df_cut.Count().GetValue()}\n\n")
-
-            else:
-                df_cut = df
-                print("No diMuon pT cut applied for mass-rapidity plot...")
-                # print(f"Entries after no pT cut = {df_cut.Count().GetValue()}\n\n")
-    
-            h_ptr = df_cut.Histo2D(
-                (
-                    "h_2D",
-                    "",
-                    100, x_min_plot, x_max_plot,
-                    100, y_min_plot, y_max_plot,
-                ),
-                "DiMuon_xminll",   # x axis
-                "DiMuon_xmaxll",   # y axis
-            )
-
-            hist = h_ptr.GetValue()
-            hist.SetDirectory(0)
-            hist.GetXaxis().SetTitle("x_{min}^{#mu#mu}")
-            hist.GetYaxis().SetTitle("x_{max}^{#mu#mu}")
-
-            # print("N_200 =", df.Filter("DiMuon_Mass > 200").Count().GetValue())
-            # print("N_50 =", df.Filter("DiMuon_Mass < 50").Count().GetValue())
-
-            if hist.GetEntries() == 0 or hist.Integral() == 0:
-                print("ERROR: histogram is empty. Nothing will be visible.")
-                return
-
-            NormaliseHist(hist)
-
-            # print("N_200 after NORM =", df.Filter("DiMuon_Mass > 200").Count().GetValue())
-            # print("N_50 after NORM =", df.Filter("DiMuon_Mass < 50").Count().GetValue())
-
-            canvas = ROOT.TCanvas(f"canvas_{out_suffix}", "Momentum fractions", 900, 700)
-            canvas.SetRightMargin(0.18)
-            canvas.cd()
-            canvas.SetLogx()
-            canvas.SetLogy()
-            canvas.SetLogz()
-
-            hist.SetTitle(f"{label}")
-            hist.SetStats(0)
-            hist.SetMinimum(0)
-            hist.GetXaxis().SetTitleOffset(1.2)
-            hist.GetYaxis().SetTitleOffset(1.2)
-            hist.GetZaxis().SetTitle("Normalised Entries")
-            hist.GetZaxis().SetTitleOffset(1.5)
-            # hist.GetZaxis().SetRangeUser(hist.GetMinimum(), hist.GetMaximum())
-            hist.GetZaxis().SetRangeUser(1e-8, 1)
-
-            
-            ROOT.gStyle.SetPalette(ROOT.kRainBow)
-            ROOT.gStyle.SetNumberContours(255)
-            # ROOT.gStyle.SetOptStat(100000)
-
-            hist.Draw("COLZ")
-            ROOT.gStyle.SetPalette(61)
-
-
-            # -------- Lines for mass values --------
-
-            sqrt_s = 13000 # GeV
-
-            masses = [(ROOT.kBlack, 20), (ROOT.kGreen, 60), (ROOT.kRed, 90.0), (ROOT.kBlue, 120), (ROOT.kMagenta, 150)]
-            rapidities = [(ROOT.kGray + 2, 0), (ROOT.kOrange + 7, 1.0), (ROOT.kCyan + 2, 2), (ROOT.kViolet + 1, 2.4)] 
-
-            legend_mll = ROOT.TLegend(0.52, 0.13, 0.68, 0.4)
-            legend_mll.SetMargin(0.2)
-            legend_yll = ROOT.TLegend(0.69, 0.13, 0.815, 0.34)
-            legend_yll.SetMargin(0.3)
-
-            for legend in (legend_mll, legend_yll):
-                # legend.SetBorderSize(0)
-                # legend.SetFillStyle(0)
-                legend.SetTextSize(0.026)
-                
-
-            for m in masses:
-                line = ROOT.TF1(
-                    f"mass_line_{int(m[1])}",
-                    f"({m[1] * m[1]})/({sqrt_s * sqrt_s}*x)",
-                    1e-4,
-                    x_max_plot,
-                )
-
-                line.SetLineColor(m[0])
-                line.SetLineWidth(3)
-                line.SetLineStyle(3)
-                line.Draw("SAME")
-
-                x_label = x_max_plot * 0.6
-                y_label = (m[1] * m[1]) / (sqrt_s * sqrt_s * x_label)
-
-                legend_mll.AddEntry(line, f"m_{{#mu#mu}} = {m[1]:.0f} GeV", "l")
-
-            for y in rapidities:
-                slope = ROOT.TMath.Exp(2.0 * y[1])
-                slope_neg = ROOT.TMath.Exp(2.0 * -y[1])
-
-                line = ROOT.TF1(
-                    f"rapidity_line_{str(y[1]).replace('.', 'p')}",
-                    f"{slope}*x",
-                    1e-4,
-                    x_max_plot,
-                )
-
-                line_neg = ROOT.TF1(
-                    f"rapidity_line_neg_{str(y[1]).replace('.', 'p')}",
-                    f"{slope_neg}*x",
-                    1e-4,
-                    x_max_plot,
-                )
-
-                line.SetLineColor(y[0])
-                line_neg.SetLineColor(y[0])
-                line.SetLineWidth(3)
-                line_neg.SetLineWidth(3)
-                line.SetLineStyle(8)
-                line_neg.SetLineStyle(8)
-                line.Draw("SAME")
-                line_neg.Draw("SAME")
-
-                legend_yll.AddEntry(line, f"|y_{{#mu#mu}}| = {y[1]:.1f}", "l")
-
-            legend_mll.Draw()
-            legend_yll.Draw()
-
-            if pt_cut is not None:
-                dummy = ROOT.TObject()
-                legend_ptcut = ROOT.TLegend(0.11, 0.86, 0.26, 0.89)
-                legend_ptcut.SetTextSize(0.026)
-                legend_ptcut.SetMargin(0.1)
-                legend_ptcut.SetBorderSize(0)
-                legend_ptcut.SetFillStyle(0)
-                legend_ptcut.AddEntry(dummy, f"#bf{{p^{{#mu#mu}}_{{T}} < {pt_cut} GeV}}", "")
-                legend_ptcut.Draw()
-
-            if pt_cut is None:
-                canvas.SaveAs(f"new_plots/xmaxllxminll_MllYll/xmaxll_xminll_{label}{out_suffix}.pdf")
-            else:
-                canvas.SaveAs(f"new_plots/xmaxllxminll_MllYll/xmaxll_xminll_DiMuonPtCut{pt_cut}GeV_{label}{out_suffix}.pdf")
-                
-            canvas.Close()
-
-    print("Momentum fraction plots saved")
-
-def MassRapidity(df_SingleMuon_var, df_MCDYJets_var, pt_cuts, out_suffix):
-
-    samples = [
-        ("DataDY", df_SingleMuon_var),
-        ("MCDY", df_MCDYJets_var),
-    ]
-    
-
-    for label, df in samples:
-
-        print(f"\n\n----------Processing Sample: {label}----------\n")
-
-        xmax_plot = 0.02
-        ymax_plot = 0.1
-
-        xmin_plot = 1e-3
-        
-        # print(f"Entries = {df.Count().GetValue()}\n")
-
-        for pt_cut in (pt_cuts or [None]):
-
-            if pt_cut is not None:
-                print(f"\nApplying diMuon pT cut: {pt_cut} GeV for mass-rapidity plot...")
-                df_cut = df.Filter(f"DiMuon_Pt < {pt_cut}")
-                # print(f"Entries after {pt_cut} GeV pT cut = {df_cut.Count().GetValue()}\n\n")
-
-            else:
-                df_cut = df
-                print("No diMuon pT cut applied for mass-rapidity plot...")
-                # print(f"Entries after no pT cut = {df_cut.Count().GetValue()}\n\n")
-
-            h_ptr = df_cut.Histo2D(
-                            (
-                                "h_2D",
-                                "",
-                                200, 0, 400,
-                                100, -3, 3,
-                            ),
-                            "DiMuon_Mass",   # x axis
-                            "DiMuon_Rapidity",   # y axis
-                        )
-
-            hist = h_ptr.GetValue()
-            hist.SetDirectory(0)
-            hist.GetXaxis().SetTitle("m_{#mu#mu} [GeV]")
-            hist.GetYaxis().SetTitle("y_{#mu#mu}")
-            hist.GetXaxis().SetTitleOffset(1.1)
-
-            # print("N_200 =", df.Filter("DiMuon_Mass > 200").Count().GetValue())
-            # print("N_50 =", df.Filter("DiMuon_Mass < 50").Count().GetValue())
-
-            if hist.GetEntries() == 0 or hist.Integral() == 0:
-                print("ERROR: histogram is empty. Nothing will be visible.")
-                return
-
-            NormaliseHist(hist)
-
-            # print("N_200 after NORM =", df.Filter("DiMuon_Mass > 200").Count().GetValue())
-            # print("N_50 after NORM =", df.Filter("DiMuon_Mass < 50").Count().GetValue())
-
-            canvas = ROOT.TCanvas(f"canvas_{out_suffix}", "Mll_Yll", 900, 700)
-            canvas.SetRightMargin(0.18)
-            canvas.cd()
-            # canvas.SetLogx()
-            # canvas.SetLogy()
-            canvas.SetLogz()
-
-            hist.SetTitle(f"{label}")
-            hist.SetStats(0)
-            # hist.SetMinimum(0)
-            hist.GetYaxis().SetTitleOffset(1.2)
-            hist.GetZaxis().SetTitle("Normalised Entries")
-            hist.GetZaxis().SetTitleOffset(1.5)
-            hist.GetZaxis().SetRangeUser(1e-8, 1)
-
-        
-            ROOT.gStyle.SetPalette(ROOT.kRainBow)
-            ROOT.gStyle.SetNumberContours(255)
-            # ROOT.gStyle.SetOptStat(100000)
-
-            hist.Draw("COLZ")
-            ROOT.gStyle.SetPalette(61)
-
-
-            # -------- Lines for mass values --------
-
-            masses = [(ROOT.kBlack, 20), (ROOT.kGreen, 60), (ROOT.kRed, 90.0), (ROOT.kBlue, 120), (ROOT.kMagenta, 150)]
-            rapidities = [(ROOT.kGray + 2, 0), (ROOT.kOrange + 7, 1.0), (ROOT.kCyan + 2, 2), (ROOT.kViolet + 1, 2.4)] 
-
-            legend_mll = ROOT.TLegend(0.52, 0.13, 0.68, 0.4)
-            legend_mll.SetMargin(0.2)
-            legend_yll = ROOT.TLegend(0.69, 0.13, 0.815, 0.34)
-            legend_yll.SetMargin(0.3)
-
-            for legend in (legend_mll, legend_yll):
-                # legend.SetBorderSize(0)
-                # legend.SetFillStyle(0)
-                legend.SetTextSize(0.026)
-                
-
-
-            x_min = hist.GetXaxis().GetXmin()
-            x_max = hist.GetXaxis().GetXmax()
-            y_min = hist.GetYaxis().GetXmin()
-            y_max = hist.GetYaxis().GetXmax()
-
-            mll_lines = []
-            yll_lines = []
-
-            for m in masses:
-                line = ROOT.TLine(m[1], y_min, m[1], y_max)
-
-                line.SetLineColor(m[0])
-                line.SetLineWidth(3)
-                line.SetLineStyle(3)
-                mll_lines.append(line)
-                line.Draw("SAME")
-
-                legend_mll.AddEntry(line, f"m_{{#mu#mu}} = {m[1]:.0f} GeV", "l")
-
-            for y in rapidities:
-                line_plus = ROOT.TLine(x_min, y[1], x_max, y[1])
-                legend_minus = ROOT.TLine(x_min, -y[1], x_max, -y[1])
-                
-                for line in [line_plus, legend_minus]:
-                    line.SetLineColor(y[0])
-                    line.SetLineWidth(3)
-                    line.SetLineStyle(8)
-                    yll_lines.append(line)
-                    line.Draw("SAME")
-
-                legend_yll.AddEntry(line_plus, f"|y_{{#mu#mu}}| = {y[1]:.1f}", "l")
-
-            legend_mll.Draw()
-            legend_yll.Draw()
-
-            if pt_cut is not None:
-                dummy = ROOT.TObject()
-                legend_ptcut = ROOT.TLegend(0.67, 0.86, 0.8, 0.89)
-                legend_ptcut.SetTextSize(0.026)
-                legend_ptcut.SetMargin(0.1)
-                legend_ptcut.SetBorderSize(0)
-                legend_ptcut.SetFillStyle(0)
-                legend_ptcut.AddEntry(dummy, f"#bf{{p^{{#mu#mu}}_{{T}} < {pt_cut} GeV}}", "")
-                legend_ptcut.Draw()
-
-            if pt_cut is None:
-                canvas.SaveAs(f"new_plots/xmaxllxminll_MllYll/Mll_Yll_{label}{out_suffix}.pdf")
-            else:
-                canvas.SaveAs(f"new_plots/xmaxllxminll_MllYll/Mll_Yll_DiMuonPtCut{pt_cut}GeV_{label}{out_suffix}.pdf")
-                
-            canvas.Close()
-
-    print("Mass-Rapidity plots saved")
-
-    
-
-
-def SigmaEff(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, pt_cuts, out_suffix, binweight, mass_rapidity, maxevents=None, second_slice=None, all_observables=False, kin_filter=None):
-    # sigma_eff in the slices of mass_rapidity ("mass", "rapidity" = |y_mumu|, "pt") on the x axis, one plot per dimuon pT
-    # cut. second_slice ("mass", "rapidity", "pt", other than mass_rapidity): each x slice is cut again in these slices,
-    # one series of points per second slice on the same plot, e.g. sigma_eff vs |y_mumu| for each dimuon mass slice, plus
-    # the inclusive series without the second cut (e.g. the whole mass window)
-    # all_observables (--all-observables): instead, all observables on one plot, for every DY selection of Histograms.sh
-    # (no filter / the mZ filters, without slice / the slices of each quantity of kin_filter on the x axis, each dimuon pT
-    # cut), all in one run: SigmaEffAllObservables()
-    if all_observables:
-        if second_slice is not None:
-            print("--all-observables: --second-slice ignored (one series per observable)")
-        print("--all-observables: the x axes are the quantities of --kin-filter, --mass-rapidity ignored")
-        SigmaEffAllObservables(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, kin_filter,
-                               pt_cuts, out_suffix, binweight, maxevents=maxevents)
-        return
-
-    MUON_PT_FILTER = " && ".join(f"{m}_pt0 > {MUON_PT_CUT[0]} && {m}_pt0 < {MUON_PT_CUT[1]}" for m in ["trigMuons", "nonTrigMuons"])
-    MASS_WINDOW_FILTER = f"DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]}"
-    
-    # filters of the WRemnants mZ analysis on the DY (data and MC, and the backgrounds below), in all plots: both muons in
-    # the muon pT window and the dimuon mass window
-    df_SingleMuon_var = df_SingleMuon_var.Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
-    df_MCDYJets_var = df_MCDYJets_var.Filter(MASS_WINDOW_FILTER, "WRemnants mass window")
-    df_SingleMuon_var = df_SingleMuon_var.Filter(MUON_PT_FILTER, "WRemnants muon pT")
-    df_MCDYJets_var = df_MCDYJets_var.Filter(MUON_PT_FILTER, "WRemnants muon pT")
-
-
-    # backgrounds (BACKGROUNDS) subtracted from the DY data, as in Histograms(), with the same filters, cuts, quantile map
-    # (MC MinBias) and weights as the DY MC: the data enhancement factor is (Data DY - backgrounds) / MinBias, Z -> mumu
-    # only, as the MC enhancement factor DY MC / MinBias MC. Each sample is scaled to its xsec * lumi (Events as the data),
-    # before the normalisation. Only with the absolute normalisation (BackgroundDataframes).
-    # {background: {sample: (dataframe, scale)}}
-    mc_scale_DY = MCScale(df_MCDYJets_var, "MCDY", XSEC_DY)
-    df_backgrounds = {bkg_name: {sample: (df_bkg.Filter(MUON_PT_FILTER, "WRemnants muon pT").Filter(MASS_WINDOW_FILTER, "WRemnants mass window"), scale)
-                                 for sample, (df_bkg, scale) in samples.items()}
-                      for bkg_name, samples in BackgroundDataframes(mc_scale_DY, maxevents).items()}
-    data_label = "(Data DY $-$ MC Bkg.)/MinBias" if df_backgrounds else "Data DY/MinBias"
-    mc_label = "MC DY/MinBias"
-
-
-    if mass_rapidity not in ["mass", "rapidity", "pt"]:
-        raise ValueError("the flag \"--mass-rapidity\" must be either 'mass', 'rapidity' or 'pt'")
-    if second_slice is not None and second_slice == mass_rapidity:
-        raise ValueError(f"the flag \"--second-slice\" must differ from \"--mass-rapidity\" ({mass_rapidity})")
-
-    bins = [0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.055, 0.06, 0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 1]
-
-    quantile_bins = array.array("d", bins)
-
-    b_bins = array.array("d", np.linspace(0, 1, 20))
-    # b_bins = array.array("d", np.concatenate([
-    #                           np.arange(0.00, 0.10, 0.01),
-    #                           np.arange(0.10, 0.20, 0.01),
-    #                           np.arange(0.20, 1.05, 0.05)
-    #                         ])
-    #                     )
-    # b_bins = array.array("d", b_bins)
-
-    pt_cuts = parse_pt_cuts(pt_cuts)
-    # no dimuon pT cut when the dimuon pT is sliced (on the x axis or as second slices): it would empty the slices above it
-    if "pt" in (mass_rapidity, second_slice) and any(pt_cut is not None for pt_cut in pt_cuts):
-        print(f"dimuon pT slices (--mass-rapidity {mass_rapidity}, --second-slice {second_slice}): the dimuon pT cuts {pt_cuts} are not applied")
-        pt_cuts = [None]
-
-    colours = [
-            ROOT.kBlue + 1,
-            ROOT.kGreen + 2,
-            ROOT.kMagenta + 1,
-            ROOT.kOrange + 7,
-            ROOT.kCyan + 1,
-            ROOT.kViolet + 1,
-            ROOT.kAzure + 1,
-            ROOT.kPink + 7,
-            ROOT.kTeal + 3,
-            ROOT.kSpring + 5,
-            ROOT.kYellow + 2,
-            ROOT.kGray + 2,
-            ROOT.kBlack,
-            ROOT.kRed,
-            ROOT.kOrange - 3,
-            ROOT.kGreen - 3,
-            ROOT.kMagenta - 3,
-            ROOT.kCyan - 3,
-            ROOT.kViolet - 3,
-            ROOT.kAzure - 3,
-            ROOT.kPink - 3,
-        ]
-
-    sigma0 = 70  # mb
-    
-    for var in variables:
-        if var in ["PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality"]:
-            continue
-
-        label = VARIABLES[var]
-        binning = BINNING[var]
-        y_title = "#sigma_{eff}"
-
-        q_column = f"{var}_InvQ"
-        plot_xlabel = f"impact parameter b"
-        b_column = f"{var}_b"
-
-        canvas = ROOT.TCanvas(f"c_quantile_ptscan_{var}", "", 1500, 1400)
-        canvas.cd()
-        canvas.SetBottomMargin(0.05)
-        canvas.SetRightMargin(0.26)
-        canvas.SetTopMargin(0.05)
-
-        BuildQuantile(df_MinBias_var, var, "MB")
-        BuildQuantile(df_MCMinBias_var, var, "MCMB")
-
-        df_MinBias_q = ApplyQuantileAndIP(df_MinBias_var, var, "MB")
-        df_MCMinBias_q = ApplyQuantileAndIP(df_MCMinBias_var, var, "MCMB")
-
-
-        # weighted with nominal_weight (1 for data) as MakeHist, like the quantile maps of BuildQuantile
-        h_MinBias_ptr = df_MinBias_q.Histo1D((f"h_MinBias_{var}_quantile", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column,
-                                             *(["nominal_weight"] if "nominal_weight" in df_MinBias_q.GetColumnNames() else []))
-        h_MCMinBias_ptr = df_MCMinBias_q.Histo1D((f"h_MCMinBias_{var}_quantile", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column,
-                                                 *(["nominal_weight"] if "nominal_weight" in df_MCMinBias_q.GetColumnNames() else []))
-
-        h_MinBias = h_MinBias_ptr.GetValue()
-        h_MCMinBias = h_MCMinBias_ptr.GetValue()
-
-        NormaliseHist(h_MinBias, binweight)
-        NormaliseHist(h_MCMinBias, binweight)
-
-        x_values = []
-
-        sigma_eff_data_values = []
-        sigma_eff_mc_values = []
-        sigma_eff_data_errors = []
-        sigma_eff_mc_errors = []
-
-        pt_slices = [
-                (0, 2),
-                (0, 4),
-                (0, 1),
-                (1, 2),
-                (2, 3), 
-                (3, 4),
-                (4, 5), 
-                (5, 6), 
-                (6, 7), 
-                (7, 8), 
-                (8, 9), 
-                (9, 10), 
-                (10, 11), 
-                (11, 12), 
-                (12, 13), 
-                (13, 14), 
-                (14, 15), 
-                (15, 16), 
-                (16, 17), 
-                (17, 18), 
-                (18, 19),
-                (19, 20)
-        ]
-        # inclusive dimuon pT ranges [low, high[: the slices of pt_slices that contain other slices (0-2, 0-4 GeV). With pT
-        # on the x axis horizontal lines (without second slices), not x-axis points; as second slices series like the others
-        pt_inclusive = [bounds for bounds in pt_slices
-                        if any(other != bounds and bounds[0] <= other[0] and other[1] <= bounds[1] for other in pt_slices)]
-
-        inv_mass = [# (0, 10),
-                    # (10, 20), 
-                    # (20, 30), 
-                    # (30, 40), 
-                    # (40, 50), 
-                    # (50, 60), 
-                    # (60, 70), 
-                    # (70, 86), 
-                    # (96, 100), 
-                    # (100, 110), 
-                    # (110, 120), 
-                    # (120, 130), 
-                    # (130, 140), 
-                    # (140, 150)
-                    # (0, 60),
-                    (60, 70),
-                    (70, 86),
-                    (86, 96),
-                    (96, 110),
-                    (110, 120),
-                    ]
-        rapidity = [(-2.4, -2), (-2, -1), (-1, -0.5), (-0.5, 0), (0, 0.5), (0.5, 1), (1, 2), (2, 2.4)]
-        abs_rapidity = [(0, 0.5), (0.5, 1), (1, 1.5), (1.5, 2), (2, 2.4)]
-
-        # slices of the DY (data, MC and backgrounds): those of mass_rapidity on the x axis and, with second_slice, a second
-        # cut in each of them, one series of points per second slice, all on the same plot. "expr": quantity cut in the
-        # Filter, each slice [low, high[
-        SLICES = {
-            "mass": {"bins": inv_mass, "expr": "DiMuon_Mass", "tag": "Mass", "label": r"m_{\mu\mu}", "unit": " GeV"},
-            "rapidity": {"bins": abs_rapidity, "expr": "abs(DiMuon_Rapidity)", "tag": "Rapidity", "label": r"|y_{\mu\mu}|", "unit": ""},
-            "pt": {"bins": pt_slices, "expr": "DiMuon_Pt", "tag": "Pt", "label": r"p^{\mu\mu}_{\mathrm{T}}", "unit": " GeV"},
-        }
-
-        def SliceFilter(kind, bounds):
-            return f"{SLICES[kind]['expr']} >= {bounds[0]} && {SLICES[kind]['expr']} < {bounds[1]}"
-
-        def SliceLabel(kind, bounds):
-            # legend label of a slice; all quantities are >= 0: a slice starting at 0 is only an upper cut ("|y| < 0.5")
-            low, high = bounds
-            cut = fr"{SLICES[kind]['label']} < {high}" if low == 0 else fr"{low} \leq {SLICES[kind]['label']} < {high}"
-            return f"${cut}${SLICES[kind]['unit']}"
-
-        # x axis: the slices of mass_rapidity, for the pT slices without second slices followed by the inclusive pT ranges
-        # (pt_inclusive, horizontal lines). The inclusive pT ranges in pt_slices (0-2, 0-4 GeV, overlapping the 1 GeV
-        # slices) are not x-axis points, only second slices. Series: with second slices first the inclusive one (None: no
-        # second cut, e.g. the whole mass window), then one per second slice; without second slices a single one (None)
-        x_bins = [bounds for bounds in SLICES[mass_rapidity]["bins"] if not (mass_rapidity == "pt" and bounds in pt_inclusive)]
-        x_slices = x_bins + (pt_inclusive if mass_rapidity == "pt" and second_slice is None else [])
-        series_slices = [None] + SLICES[second_slice]["bins"] if second_slice else [None]
-
-
-        for pt_cut in pt_cuts:
-
-            canvas.cd()
-
-            print(f"\n\nProcessing DiMuon pT cut: {pt_cut} GeV...\n")
-
-
-            if pt_cut is None or len(pt_cuts) == 0:
-                print(f"\n\nNo DiMuon pT cut specified for quantile plot.\n")
-
-                df_SingleMuon_q = df_SingleMuon_var
-                df_MCDYJets_q = df_MCDYJets_var
-
-            else:
-                pt_cut = int(pt_cut)
-                print(f"\n\nApplying DiMuon pT cuts for quantile plot: {pt_cut} GeV...\n")
-
-                df_SingleMuon_q = DiMuonPtCut(df_SingleMuon_var, pt_cut)
-                df_MCDYJets_q = DiMuonPtCut(df_MCDYJets_var, pt_cut)
-
-
-            df_SingleMuon_q = ApplyQuantileAndIP(df_SingleMuon_q, var, "MB")
-            df_MCDYJets_q = ApplyQuantileAndIP(df_MCDYJets_q, var, "MCMB")
-            # the backgrounds with the same dimuon pT cut and MC MinBias quantile map as the DY MC
-            df_backgrounds_q = {bkg_name: {sample: (ApplyQuantileAndIP(df_bkg if pt_cut is None else DiMuonPtCut(df_bkg, pt_cut), var, "MCMB"), scale)
-                                           for sample, (df_bkg, scale) in samples.items()}
-                                for bkg_name, samples in df_backgrounds.items()}
-
-            # weighted with nominal_weight (1 for data) as MakeHist
-            weight_SingleMuon = ["nominal_weight"] if "nominal_weight" in df_SingleMuon_q.GetColumnNames() else []
-            weight_MCDYJets = ["nominal_weight"] if "nominal_weight" in df_MCDYJets_q.GetColumnNames() else []
-
-            # every slice (x slice, and second slice) of the DY data, DY MC and backgrounds booked first and run together
-            # (RunGraphs): one event loop per dataframe for all slices, in parallel
-            booked = {}  # (series index, x index): (slice filter, data pointer, MC pointer, [(scale, background pointer)])
-            for s_idx, s_bounds in enumerate(series_slices):
-                for x_idx, x_bounds in enumerate(x_slices):
-                    slice_filter = SliceFilter(mass_rapidity, x_bounds)
-                    if s_bounds is not None:
-                        slice_filter += " && " + SliceFilter(second_slice, s_bounds)
-                    print(f"Booking the slice {slice_filter}")
-                    h_model = lambda name: (f"h_{name}_{var}_{s_idx}_{x_idx}_{pt_cut}", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins)
-                    booked[(s_idx, x_idx)] = (
-                        slice_filter,
-                        df_SingleMuon_q.Filter(slice_filter).Histo1D(h_model("SingleMuon"), b_column, *weight_SingleMuon),
-                        df_MCDYJets_q.Filter(slice_filter).Histo1D(h_model("MCDYJets"), b_column, *weight_MCDYJets),
-                        [(scale, df_bkg.Filter(slice_filter).Histo1D(h_model(sample), b_column, "nominal_weight"))
-                         for samples in df_backgrounds_q.values() for sample, (df_bkg, scale) in samples.items()],
-                    )
-            print(f"\nRunning the {len(booked)} slices...\n")
-            ROOT.RDF.RunGraphs([h_ptr for _, h_data_ptr, h_mc_ptr, bkg_ptrs in booked.values()
-                                for h_ptr in [h_data_ptr, h_mc_ptr] + [h_bkg_ptr for _, h_bkg_ptr in bkg_ptrs]])
-
-            sigma_eff = {}  # (series index, x index): (sigma_eff of the data, sigma_eff of the MC)
-            for (s_idx, x_idx), (slice_filter, h_SingleMuon_ptr, h_MCDYJets_ptr, bkg_ptrs) in booked.items():
-
-                h_SingleMuon = h_SingleMuon_ptr.GetValue()
-                h_MCDYJets = h_MCDYJets_ptr.GetValue()
-
-                # Data DY - backgrounds: each background to its xsec * lumi (Events as the data), subtracted from the DY data
-                # before the normalisation (errors: data and background statistical errors in quadrature). MC: the DY MC alone
-                if bkg_ptrs:
-                    data_yield = h_SingleMuon.Integral()
-                    background_yield = 0.0
-                    for scale, h_ptr in bkg_ptrs:
-                        h_bkg = h_ptr.GetValue()
-                        h_bkg.Scale(scale)
-                        background_yield += h_bkg.Integral()
-                        h_SingleMuon.Add(h_bkg, -1.0)
-                    if data_yield > 0:
-                        n_negative = sum(h_SingleMuon.GetBinContent(i) < 0 for i in range(1, h_SingleMuon.GetNbinsX() + 1))
-                        print(f"{var} {slice_filter}, pT(mumu) cut {pt_cut}: subtracted backgrounds are {background_yield / data_yield * 100:.2f}% of the DY data"
-                              + (f", {n_negative} bins < 0 after the subtraction" if n_negative else ""))
-
-                NormaliseHist(h_SingleMuon, binweight)
-                NormaliseHist(h_MCDYJets, binweight)
-
-
-
-                ratio_Data = h_SingleMuon.Clone(f"ratio_sigmaeff_data_{var}_{s_idx}_{x_idx}_pt{pt_cut}")
-                ratio_Data.Divide(h_MinBias)
-
-                ratio_MC = h_MCDYJets.Clone(f"ratio_sigmaeff_mc_{var}_{s_idx}_{x_idx}_pt{pt_cut}")
-                ratio_MC.Divide(h_MCMinBias)
-
-
-                width_list = []
-                normalization_Data = 0.0
-                normalization_MC = 0.0
-                integral_Data = 0.0
-                integral_MC = 0.0
-                bin_values = []
-                E_Data_list = []
-                E_MC_list = []
-                EError_Data_list = []
-                EError_MC_list = []
-
-
-                for i in range(1, ratio_Data.GetNbinsX() + 1):
-
-                    b_low = ratio_Data.GetBinLowEdge(i)
-                    b_high = ratio_Data.GetBinLowEdge(i) + ratio_Data.GetBinWidth(i)
-
-                    # Calculate the width each bin
-                    width = np.pi * (b_high**2 - b_low**2)
-                    width_list.append(width)
-
-                    # Enhancement factor (i.e. DY/MinBias) in each bin of the ratio histogram
-                    E_Data = ratio_Data.GetBinContent(i)
-                    E_MC = ratio_MC.GetBinContent(i)
-                    EError_Data = ratio_Data.GetBinError(i)
-                    EError_MC = ratio_MC.GetBinError(i)
-                    E_Data_list.append(E_Data)
-                    E_MC_list.append(E_MC)
-                    EError_Data_list.append(EError_Data)
-                    EError_MC_list.append(EError_MC)
-
-                    # Calculate the normalization and integral for Data and MC
-                    normalization_Data += width * E_Data
-                    normalization_MC += width * E_MC
-
-                    integral_Data += width * E_Data**2
-                    integral_MC += width * E_MC**2
-
-                    bin_values.append((width, E_Data, EError_Data, E_MC, EError_MC))
-
-                sigma_eff_Data = (normalization_Data / integral_Data if integral_Data != 0 else 0)
-                sigma_eff_MC = (normalization_MC / integral_MC if integral_MC != 0 else 0)
-
-
-                # def sigma_eff_error(width_list, E_list, Eerror_list):
-                #     """
-                #     Gaussian error propagation for
-
-                #         sigma_eff = sum(width_i * E_i) / sum(width_i * E_i^2)
-
-                #     assuming only E_i has an uncertainty and the E_i uncertainties are statistically independent.
-                #     """
-
-                #     normalization = sum(width * E for width, E in zip(width_list, E_list))
-
-                #     integral = sum(width * E**2 for width, E in zip(width_list, E_list))
-
-                #     if integral == 0:
-                #         return 0
-
-                #     sigma_eff = normalization / integral
-
-                #     error_squared = 0.0
-
-                #     for width, E, Eerror in zip(width_list, E_list, Eerror_list):
-
-                #         derivative = (width * (1 - 2 * E * sigma_eff)/integral)
-
-                #         error_squared += (derivative * Eerror)**2
-
-                #     return np.sqrt(error_squared)
-
-
-                sigma_eff[(s_idx, x_idx)] = (sigma_eff_Data, sigma_eff_MC)
-
-                # sigma_eff_error_Data = sigma_eff_error(width_list, E_Data_list, EError_Data_list)
-                # sigma_eff_error_MC = sigma_eff_error(width_list, E_MC_list, EError_MC_list)
-
-
-
-
-            print(f"\nNormalization for Data: {normalization_Data}\n\n")
-            print(f"Normalization for MC: {normalization_MC}\n\n")
-
-            for s_idx, s_bounds in enumerate(series_slices):
-                series_tag = f" ({SliceFilter(second_slice, s_bounds)})" if s_bounds is not None else (" (inclusive)" if second_slice else "")
-                print(f"\n\nSigma_eff values for Data{series_tag}: {[sigma_eff[(s_idx, x_idx)][0] for x_idx in range(len(x_slices))]}")
-                print(f"\n\nSigma_eff values for MC{series_tag}: {[sigma_eff[(s_idx, x_idx)][1] for x_idx in range(len(x_slices))]}\n\n")
-
-            x_centers = [0.5 * (low + high) for low, high in x_bins]
-            x_edges = sorted({edge for bounds in x_bins for edge in bounds})
-
-            plt.figure(figsize=(10, 6))
-            plt.grid(zorder=0)
-
-            if second_slice is None:
-                sigma_eff_data_values = [sigma_eff[(0, x_idx)][0] for x_idx in range(len(x_slices))]
-                sigma_eff_mc_values = [sigma_eff[(0, x_idx)][1] for x_idx in range(len(x_slices))]
-                n_slices = len(x_bins)
-                plt.plot(x_centers, sigma_eff_data_values[:n_slices], 'o', label=data_label, color='blue', zorder=3)
-                plt.plot(x_centers, sigma_eff_mc_values[:n_slices], 'o', label=mc_label, color='red', zorder=3)
-                # pT slices: the values after them are the inclusive pT ranges (pt_inclusive), horizontal lines
-                for (low, high), sigma_eff_data_incl, sigma_eff_mc_incl, linestyle in zip(pt_inclusive, sigma_eff_data_values[n_slices:], sigma_eff_mc_values[n_slices:], ['--', ':', '-.']):
-                    plt.axhline(sigma_eff_data_incl, color='blue', linestyle=linestyle, linewidth=1.5, label=fr'Data, $p^{{\mu\mu}}_{{\mathrm{{T}}}} < {high}$ GeV', zorder=2)
-                    plt.axhline(sigma_eff_mc_incl, color='red', linestyle=linestyle, linewidth=1.5, label=fr'MC, $p^{{\mu\mu}}_{{\mathrm{{T}}}} < {high}$ GeV', zorder=2)
-            else:
-                # colour: the inclusive series (no second cut, e.g. the whole mass window) in black, one colour per second
-                # slice (SliceColours, above Histograms()).
-                # Shape: Data filled circles, MC open squares, points only (no lines). Each series shifted a little in x (a
-                # fraction of the bin width, at most 70% of it), so that the points do not overlap; smaller markers for many
-                n_second = len(series_slices) - 1  # without the inclusive series
-                series_colours = ["black"] + SliceColours(n_second)
-                shift_step = min(0.045, 0.7 / (len(series_slices) - 1))
-                marker_size = 7 if len(series_slices) <= 10 else 5
-                for s_idx, (s_bounds, colour) in enumerate(zip(series_slices, series_colours)):
-                    shift = (s_idx - (len(series_slices) - 1) / 2) * shift_step
-                    x_series = [centre + shift * (high - low) for centre, (low, high) in zip(x_centers, x_bins)]
-                    series_label = SliceLabel(second_slice, s_bounds) if s_bounds is not None else f"Inclusive ${SLICES[second_slice]['label']}$"
-                    plt.plot(x_series, [sigma_eff[(s_idx, x_idx)][0] for x_idx in range(len(x_bins))], 'o', color=colour,
-                             markersize=marker_size, label=series_label, zorder=3)
-                    plt.plot(x_series, [sigma_eff[(s_idx, x_idx)][1] for x_idx in range(len(x_bins))], 's', color=colour,
-                             markersize=marker_size, markerfacecolor='none', markeredgewidth=1.5, zorder=3)
-                # legend entries of the two marker shapes, in gray
-                plt.plot([], [], 'o', color='0.5', markersize=marker_size, label=data_label)
-                plt.plot([], [], 's', color='0.5', markersize=marker_size, markerfacecolor='none', markeredgewidth=1.5, label=mc_label)
-
-            plt.xlabel(f"${SLICES[mass_rapidity]['label']}$" + (" [GeV]" if SLICES[mass_rapidity]["unit"] else ""), fontsize=22)
-            plt.xticks(x_edges)
-
-
-
-            plt.ylabel(fr'$\frac{{\sigma_{{\mathrm{{eff}}}}}}{{\sigma_{{0}}}}$', fontsize=26)
-            plt.yscale('log')
-            positive_sigma_eff_values = [value for values in sigma_eff.values() for value in values if value > 0]
-            plt.ylim(min(positive_sigma_eff_values) * 0.95, max(positive_sigma_eff_values) * 1.2)
-            plt.grid(which='both', axis='y', zorder=0, alpha=0.5)
-            plt.tick_params(axis='both', which='both', left=True, labelsize=14, length=6, width=0.8, direction='in')
-            # cuts on the DY events (data and MC), one per line: the mZ analysis filters (single muon pT, dimuon mass), always
-            # applied at the top of SigmaEff, and the dimuon pT cut, "No cut on ..." without it. MinBias is never filtered
-            if pt_cut is not None:
-                ptll_line = fr"$p^{{\mu\mu}}_{{\mathrm{{T}}}} < {pt_cut}$ GeV"
-            else:
-                ptll_line = r"No cut on $p^{\mu\mu}_{\mathrm{T}}$"
-            cut_lines = [
-                VARIABLESFORPYTHON[var],
-                fr"${MUON_PT_CUT[0]} < p^{{\mu}}_{{\mathrm{{T}}}} < {MUON_PT_CUT[1]}$ GeV",
-                fr"${MASS_WINDOW[0]} < m_{{\mu\mu}} < {MASS_WINDOW[1]}$ GeV",
-            ]
-            # dimuon pT on the x axis or in the second slices: no "No cut on p^{mumu}_T" line, the slices show it
-            if pt_cut is not None or "pt" not in (mass_rapidity, second_slice):
-                cut_lines.append(ptll_line)
-
-            # outside the axes on the right, so that it never covers the points. Left out of tight_layout so that it does not
-            # shrink the axes; savefig(bbox_inches="tight", bbox_extra_artists=[legend]) widens the saved page to include it
-            # with many series (e.g. the pT slices as second slices) two columns and a smaller font, so it stays about as tall as the plot
-            many_series = len(series_slices) > 10
-            legend = plt.legend(title="\n".join(cut_lines), fontsize=11 if many_series else 14, ncol=2 if many_series else 1, loc='upper left', bbox_to_anchor=(1.01, 1), borderaxespad=0, frameon=True, alignment = "left", handletextpad=0.1, handlelength=1.3, title_fontsize=12)
-            legend.set_in_layout(False)
-            plt.tight_layout()
-
-            # folders as in Histograms(): Plots_BasedOnWMassSelection/sigma_eff/<observable>/<cuts>/, <cuts> = the mZ analysis
-            # filters (always applied here) and the slices on the x axis. The second slices and the dimuon pT cut only in the
-            # file name, so the plots with second slices are next to those without, e.g. in sigma_eff/Ht/MZFilters_RapidityBins/:
-            # Ht_SigmaEff_MZFilters_RapidityBins_4GeVZPtCut.pdf and Ht_SigmaEff_MZFilters_RapidityBins_MassSlices_4GeVZPtCut.pdf
-            var_name = "N_ch" if var == "nPFCands" else var.removeprefix("PFCands_")  # as in Histograms()
-            zpt_tag = f"{pt_cut}GeVZPtCut" if pt_cut is not None else "NoZPtCut"
-            folder_tag = f"MZFilters_{SLICES[mass_rapidity]['tag']}Bins"
-            file_tag = folder_tag + (f"_{SLICES[second_slice]['tag']}Slices" if second_slice else "")
-            path = f"Plots_BasedOnWMassSelection/sigma_eff/{var_name}/{folder_tag}"
-            os.makedirs(path, exist_ok=True)
-            output_dir = f"{path}/{var_name}_SigmaEff_{file_tag}_{zpt_tag}{out_suffix}.pdf"
-
-            plt.savefig(output_dir, bbox_inches="tight", bbox_extra_artists=[legend])
-            print(f"Saved plot: {output_dir}")
-
-            plt.show()
-            plt.close()
-
-
-
-
-        # output_dir = f"new_plots/sigma_eff"
-        # os.makedirs(output_dir, exist_ok=True)
-
-        # output_name = f"{output_dir}/{var}_SigmaEff{out_suffix}.pdf"
-        # canvas.SaveAs(output_name)
-
-        canvas.Close()
-
-
-def SigmaEffAllObservables(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, kin_filter, pt_cuts, out_suffix, binweight, maxevents=None):
-    # SigmaEff(all_observables=True), --all-observables: sigma_eff / sigma_0 of all observables of `variables` on one plot,
-    # to compare the observables, one colour per observable (the same in all plots, and as in the --ef-vs-ip plots of
-    # Histograms()): Data (Data DY - backgrounds) as filled circles, MC as open squares. The DY selections of the plots
-    # per slice of Histograms.sh, all in one run:
-    #   - no filter, no slice                     -> one plot, the observables on the x axis
-    #   - no filter, the slices of each quantity of kin_filter (KIN_SLICES), one quantity at a time
-    #                                             -> one plot per quantity, its slices on the x axis
-    #   - the filters of the mZ analysis (both muons in the muon pT window, the dimuon mass window), no slice
-    #   - the mZ filters and the slices (the mass slices clipped to the mass window, those outside of it skipped)
-    # each once per dimuon pT cut of pt_cuts (None: no cut), except the dimuon pT slices (the cut would empty the slices
-    # above it). The inclusive dimuon pT ranges of KIN_SLICES["pt"] (0-2, 0-4 GeV, overlapping the 1 GeV slices) are not
-    # x-axis points: they are the plots without slice with --pt-cuts 2 4. No Ht points in the plots of the Ht slices.
-    # sigma_eff as in SigmaEff(): sigma_eff / sigma_0 = sum_i w_i E_i / sum_i w_i E_i^2, w_i = pi (b_high^2 - b_low^2), E_i
-    # the enhancement factor DY / MinBias in the impact parameter bin i, with the same b bins, quantile maps (Data DY and
-    # Data MinBias with the Data MinBias map, MC DY, MC MinBias and the backgrounds with the MC MinBias map), weights
-    # (nominal_weight) and background subtraction (each sample to xsec * lumi, before the normalisation). MinBias never
-    # cut. Central values only, as SigmaEff() (no uncertainty).
-    # Files, folders as SigmaEff() (e.g. MZFilters_RapidityBins), in sigma_eff/AllObservables:
-    #   Plots_BasedOnWMassSelection/sigma_eff/AllObservables/<folder>/SigmaEff_AllObservables[_MZFilters][_<Quantity>Bins]_<pT cut><suffix>.pdf
-    #   folder "NoFilter" (no filter, no slice), "<Quantity>Bins" (slices), "MZFilters" (mZ filters, no slice) or
-    #   "MZFilters_<Quantity>Bins"; <pT cut> "NoZPtCut" or e.g. "4GeVZPtCut"
-    # All histograms (all observables, selections and samples) filled in one event loop per sample (RunGraphs)
-    skipped = ("PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality")
-    observables = [v for v in dict.fromkeys(variables) if not v.startswith("DiMuon_") and v not in skipped]
-    kin_filter = list(dict.fromkeys(kin_filter or []))
-    if not observables:
-        print("--all-observables: no observable compared to MinBias in --vars")
-        return
-    if not kin_filter:
-        print("--all-observables: no --kin-filter, only the plots without slice")
-    # legend and x-axis labels
-    obs_labels = {
-        "PFCands_Ht": r"$H_{T}$",
-        "PFCands_InvariantMass": r"$m_{\mathrm{inv}}$",
-        "nPFCands": r"$N^{\mathrm{charged}}_{\mathrm{PF}}$",
-        "PFCands_Pt2sum": r"$\sum p_{T}^{2}$",
-        "PFCands_P2sum": r"$\sum p^{2}$",
-        "PFCands_Psum": r"$\sum p$",
-    }
-
-    b_bins = array.array("d", np.linspace(0, 1, 20))  # as SigmaEff()
-    # area of each b bin in the impact parameter plane, the weight of the bin in sigma_eff
-    b_areas = [np.pi * (b_bins[i + 1] ** 2 - b_bins[i] ** 2) for i in range(len(b_bins) - 1)]
-
-    # quantile maps: built once per observable and sample (one C++ namespace each, the names of SigmaEff()), then the
-    # IP columns of all observables defined on one chain per sample, without any cut
-    mapped = []
-    for var in observables:
-        if BuildQuantile(df_MinBias_var, var, "MB") and BuildQuantile(df_MCMinBias_var, var, "MCMB"):
-            mapped.append(var)
-        else:
-            print(f"--all-observables: no MinBias quantile map for {var}, left out")
-    observables = mapped
-    if not observables:
-        return
-    df_data, df_mc, df_mb, df_mcmb = df_SingleMuon_var, df_MCDYJets_var, df_MinBias_var, df_MCMinBias_var
-    for var in observables:
-        df_data = ApplyQuantileAndIP(df_data, var, "MB")
-        df_mc = ApplyQuantileAndIP(df_mc, var, "MCMB")
-        df_mb = ApplyQuantileAndIP(df_mb, var, "MB")
-        df_mcmb = ApplyQuantileAndIP(df_mcmb, var, "MCMB")
-    # backgrounds (BACKGROUNDS), subtracted from the DY data: {(background, sample): (dataframe with the IP columns, scale)}
-    mc_scale_DY = MCScale(df_MCDYJets_var, "MCDY", XSEC_DY)
-    df_bkg = {}
-    for bkg_name, samples in BackgroundDataframes(mc_scale_DY, maxevents).items():
-        for sample, (df, scale) in samples.items():
-            for var in observables:
-                df = ApplyQuantileAndIP(df, var, "MCMB")
-            df_bkg[(bkg_name, sample)] = (df, scale)
-    data_label = "(Data DY $-$ MC Bkg.)/MinBias" if df_bkg else "Data DY/MinBias"
-    mc_label = "MC DY/MinBias"
-
-    # ---- DY selections ----
-    pt_cuts = list(dict.fromkeys(parse_pt_cuts(pt_cuts)))
-    muon_pt_filter = " && ".join(f"{m}_pt0 > {MUON_PT_CUT[0]} && {m}_pt0 < {MUON_PT_CUT[1]}" for m in ["trigMuons", "nonTrigMuons"])
-    mz_expr = f"({muon_pt_filter} && DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]})"
-    pt_inclusive = [bounds for bounds in KIN_SLICES["pt"]
-                    if any(other != bounds and bounds[0] <= other[0] and other[1] <= bounds[1] for other in KIN_SLICES["pt"])]
-    selections = []  # {"mz", "kin", "bounds", "pt_cut", "expr"}; kin None: no slice
-    for mz in (False, True):
-        for kin in [None] + kin_filter:
-            for bounds in ([None] if kin is None else [b for b in KIN_SLICES[kin] if not (kin == "pt" and b in pt_inclusive)]):
-                if kin == "mass" and mz:
-                    if bounds[1] <= MASS_WINDOW[0] or bounds[0] >= MASS_WINDOW[1]:
-                        continue  # empty with the mass window
-                    bounds = (max(bounds[0], MASS_WINDOW[0]), min(bounds[1], MASS_WINDOW[1]))  # the part inside of it
-                for pt_cut in ([None] if kin == "pt" else pt_cuts):
-                    parts = []
-                    if mz:
-                        parts.append(mz_expr)
-                    if kin is not None:
-                        parts.append(f"({KIN_EXPR[kin]} >= {bounds[0]} && {KIN_EXPR[kin]} < {bounds[1]})")
-                    if pt_cut is not None:
-                        parts.append(f"DiMuon_Pt < {pt_cut}")
-                    selections.append({"mz": mz, "kin": kin, "bounds": bounds, "pt_cut": pt_cut, "expr": " && ".join(parts)})
-
-    # ---- booking: MinBias once per observable; per selection the Data DY, MC DY and every background sample, each
-    # filtered once and then booked for all observables ----
-    def Weight(df):
-        return ["nominal_weight"] if "nominal_weight" in df.GetColumnNames() else []
-    weights = {"data": Weight(df_data), "mc": Weight(df_mc), "mb": Weight(df_mb), "mcmb": Weight(df_mcmb)}
-
-    def Book(df, weight, sample, key, var):
-        return df.Histo1D((f"h_SigmaEffAll_{sample}_{var}_{key}", "", len(b_bins) - 1, b_bins), f"{var}_b", *weight)
-
-    minbias_booked = {var: (Book(df_mb, weights["mb"], "MinBias", "all", var), Book(df_mcmb, weights["mcmb"], "MCMinBias", "all", var))
-                      for var in observables}
-    booked = []  # per selection: {var: (Data, MC, [(scale, background)])}
-    for i_sel, sel in enumerate(selections):
-        expr = sel["expr"]
-        df_data_sel = df_data.Filter(expr) if expr else df_data
-        df_mc_sel = df_mc.Filter(expr) if expr else df_mc
-        df_bkg_sel = [(sample, df.Filter(expr) if expr else df, scale) for (_, sample), (df, scale) in df_bkg.items()]
-        booked.append({
-            var: (Book(df_data_sel, weights["data"], "SingleMuon", i_sel, var), Book(df_mc_sel, weights["mc"], "MCDYJets", i_sel, var),
-                  [(scale, Book(df, ["nominal_weight"], sample, i_sel, var)) for sample, df, scale in df_bkg_sel])
-            for var in observables if not (sel["kin"] == "Ht" and var == "PFCands_Ht")
-        })
-    pointers = [ptr for pair in minbias_booked.values() for ptr in pair]
-    pointers += [ptr for per_var in booked for p_data, p_mc, bkg in per_var.values() for ptr in [p_data, p_mc] + [p for _, p in bkg]]
-    print(f"\n--all-observables: {len(observables)} observables, {len(selections)} DY selections (without and with the mZ "
-          f"filters, dimuon pT cuts {pt_cuts}), one event loop per sample ({len(pointers)} histograms)...")
-    ROOT.RDF.RunGraphs(pointers)
-
-    # ---- sigma_eff ----
-    def Normalise(h):
-        # unit area (and divided by the bin width with binweight), as NormaliseHist() without its print for every histogram
-        integral = h.Integral()
-        if integral > 0:
-            h.Scale(1.0 / integral, "width" if binweight else "")
-        return integral > 0
-
-    def SigmaEffValue(h_dy, h_mb):
-        # sum_i w_i E_i / sum_i w_i E_i^2, E_i = DY / MinBias in the b bin i (0 where MinBias is empty, as TH1::Divide)
-        normalization = integral = 0.0
-        for i, area in enumerate(b_areas, start=1):
-            mb = h_mb.GetBinContent(i)
-            E = h_dy.GetBinContent(i) / mb if mb != 0 else 0.0
-            normalization += area * E
-            integral += area * E ** 2
-        return normalization / integral if integral != 0 else None
-
-    h_minbias = {}
-    for var, (p_mb, p_mcmb) in minbias_booked.items():
-        h_mb, h_mcmb = p_mb.GetValue(), p_mcmb.GetValue()
-        if Normalise(h_mb) and Normalise(h_mcmb):
-            h_minbias[var] = (h_mb, h_mcmb)
-
-    sigma_eff = []  # per selection: {var: (Data, MC)}, None where there is no DY (left out of the plot)
-    for sel, per_var in zip(selections, booked):
-        values = {}
-        background_share = None
-        for var, (p_data, p_mc, bkg) in per_var.items():
-            if var not in h_minbias:
-                continue
-            h_data, h_mc = p_data.GetValue(), p_mc.GetValue()
-            data_yield = h_data.Integral()
-            background_yield = 0.0
-            for scale, p_bkg in bkg:
-                h_bkg = p_bkg.GetValue()
-                background_yield += scale * h_bkg.Integral()
-                h_data.Add(h_bkg, -scale)  # to xsec * lumi; data and background errors in quadrature
-            if background_share is None and data_yield > 0:
-                background_share = background_yield / data_yield
-            values[var] = (SigmaEffValue(h_data, h_minbias[var][0]) if Normalise(h_data) else None,
-                           SigmaEffValue(h_mc, h_minbias[var][1]) if Normalise(h_mc) else None)
-        sigma_eff.append(values)
-        if background_share is not None and df_bkg:
-            print(f"{sel['expr'] or 'no cut'}: subtracted backgrounds are {background_share * 100:.2f}% of the DY data")
-
-    # ---- plots: one per filter option, quantity (or no slice) and dimuon pT cut ----
-    colours = dict(zip(observables, SliceColours(len(observables))))
-    plots = {}  # (mz, kin, pt_cut): [(bounds, {var: (Data, MC)})]
-    for sel, values in zip(selections, sigma_eff):
-        plots.setdefault((sel["mz"], sel["kin"], sel["pt_cut"]), []).append((sel["bounds"], values))
-
-    for (mz, kin, pt_cut), points in plots.items():
-        plot_obs = [var for var in observables if any(var in values for _, values in points)]
-        all_values = [v for _, values in points for pair in values.values() for v in pair if v is not None and v > 0]
-        if not all_values:
-            print(f"--all-observables: no sigma_eff in the plot mZ filters {mz}, slices {kin}, dimuon pT cut {pt_cut}, left out")
-            continue
-
-        plt.figure(figsize=(10, 6))
-        plt.grid(zorder=0)
-        marker_size = 7
-        if kin is None:
-            # no slice: the observables on the x axis, Data left and MC right of each tick
-            values = points[0][1]
-            for i, var in enumerate(plot_obs):
-                data, mc = values.get(var, (None, None))
-                if data is not None and data > 0:
-                    plt.plot(i - 0.12, data, 'o', color=colours[var], markersize=marker_size, zorder=3)
-                if mc is not None and mc > 0:
-                    plt.plot(i + 0.12, mc, 's', color=colours[var], markersize=marker_size, markerfacecolor='none', markeredgewidth=1.5, zorder=3)
-            plt.xticks(range(len(plot_obs)), [obs_labels.get(var, var) for var in plot_obs], fontsize=18)
-            plt.xlim(-0.6, len(plot_obs) - 0.4)
-            plt.xlabel("Observable", fontsize=22)
-            print(f"\nsigma_eff / sigma_0 without slice (mZ filters {mz}, dimuon pT cut {pt_cut}):")
-            for var in plot_obs:
-                print(f"  {var}: Data {values.get(var, (None, None))[0]}, MC {values.get(var, (None, None))[1]}")
-        else:
-            # slices on the x axis, one series per observable, shifted a little in x (at most 60% of the bin width) so that
-            # the points do not hide each other
-            x_bins = [bounds for bounds, _ in points]
-            shift_step = min(0.1, 0.6 / max(len(plot_obs) - 1, 1))
-            for i, var in enumerate(plot_obs):
-                shift = (i - (len(plot_obs) - 1) / 2) * shift_step
-                for index, style in [(0, dict(marker='o')), (1, dict(marker='s', markerfacecolor='none', markeredgewidth=1.5))]:
-                    xy = [(0.5 * (low + high) + shift * (high - low), values[var][index]) for (low, high), values in points
-                          if var in values and values[var][index] is not None and values[var][index] > 0]
-                    if xy:
-                        plt.plot(*zip(*xy), linestyle='none', color=colours[var], markersize=marker_size, zorder=3, **style)
-                print(f"\nsigma_eff / sigma_0 of {var} in the {kin} slices {x_bins} (mZ filters {mz}, dimuon pT cut {pt_cut}):\n"
-                      f"  Data {[values.get(var, (None, None))[0] for _, values in points]}\n"
-                      f"  MC   {[values.get(var, (None, None))[1] for _, values in points]}")
-            symbol, unit = KIN_LABEL_MPL[kin]
-            plt.xlabel(f"${symbol}$" + (f" [{unit.strip()}]" if unit else ""), fontsize=22)
-            plt.xticks(sorted({edge for bounds in x_bins for edge in bounds}))
-            plt.xlim(x_bins[0][0], x_bins[-1][1])
-
-        plt.ylabel(r'$\frac{\sigma_{\mathrm{eff}}}{\sigma_{0}}$', fontsize=26)
-        plt.yscale('log')
-        plt.ylim(min(all_values) * 0.9, max(all_values) * 1.15)
-        plt.grid(which='both', axis='y', zorder=0, alpha=0.5)
-        plt.tick_params(axis='both', which='both', left=True, labelsize=14, length=6, width=0.8, direction='in')
-
-        # legend outside of the axes on the right: the DY selection (title), the observables (their colour), the marker
-        # shapes of Data and MC in gray
-        cut_lines = ["DY selection:"]
-        if mz:
-            cut_lines += [fr"${MUON_PT_CUT[0]} < p^{{\mu}}_{{\mathrm{{T}}}} < {MUON_PT_CUT[1]}$ GeV",
-                          fr"${MASS_WINDOW[0]} < m_{{\mu\mu}} < {MASS_WINDOW[1]}$ GeV"]
-        else:
-            cut_lines.append(r"No cut on $p^{\mu}_{\mathrm{T}}$")
-            if kin != "mass":
-                cut_lines.append(r"No cut on $m_{\mu\mu}$")
-        if pt_cut is not None:
-            cut_lines.append(fr"$p^{{\mu\mu}}_{{\mathrm{{T}}}} < {pt_cut:g}$ GeV")
-        elif kin != "pt":
-            cut_lines.append(r"No cut on $p^{\mu\mu}_{\mathrm{T}}$")
-        handles = [mlines.Line2D([], [], linestyle='none', marker='o', color=colours[var], markersize=marker_size, label=obs_labels.get(var, var))
-                   for var in plot_obs]
-        handles += [mlines.Line2D([], [], linestyle='none', marker='o', color='0.5', markersize=marker_size, label=data_label),
-                    mlines.Line2D([], [], linestyle='none', marker='s', color='0.5', markersize=marker_size, markerfacecolor='none',
-                                  markeredgewidth=1.5, label=mc_label)]
-        if kin == "Ht" and "PFCands_Ht" in observables:
-            handles.append(mlines.Line2D([], [], linestyle='none', label=r"(no $H_{T}$: sliced in $H_{T}$)"))
-        legend = plt.legend(handles=handles, title="\n".join(cut_lines), fontsize=14, loc='upper left', bbox_to_anchor=(1.01, 1),
-                            borderaxespad=0, frameon=True, alignment="left", handletextpad=0.1, handlelength=1.3, title_fontsize=12)
-        legend.set_in_layout(False)
-        plt.tight_layout()
-
-        # folders as SigmaEff(): "MZFilters" with the mZ filters, "<Quantity>Bins" with slices, "NoFilter" without both
-        tags = (["MZFilters"] if mz else []) + ([f"{kin.capitalize()}Bins"] if kin else [])
-        folder = "_".join(tags) or "NoFilter"
-        zpt_tag = f"{pt_cut:g}GeVZPtCut" if pt_cut is not None else "NoZPtCut"
-        path = f"Plots_BasedOnWMassSelection/sigma_eff/AllObservables/{folder}"
-        os.makedirs(path, exist_ok=True)
-        output_name = f"{path}/{'_'.join(['SigmaEff_AllObservables'] + tags + [zpt_tag])}{out_suffix}.pdf"
-        plt.savefig(output_name, bbox_inches="tight", bbox_extra_artists=[legend])
-        print(f"Saved plot: {output_name}")
-        plt.close()
-
-
-
-
 # ----------------------------------------------------------------------------------------------------------------------
-# SigmaEffNew(): the plots of SigmaEff() and SigmaEffAllObservables() (all of SigmaEff.sh) in one job, reading the input
-# files far less often. Its helpers (quantile maps of the impact parameter and their cache) are in utils.py
+# SigmaEffNew(): sigma_eff of the observables, all plots in one job, reading the input files only once or twice. It
+# replaced SigmaEff() and SigmaEffAllObservables() (removed; same plots and file names). Its helpers (quantile maps of
+# the impact parameter and their cache) are in utils.py
 # ----------------------------------------------------------------------------------------------------------------------
 
 def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, pt_cuts, out_suffix, binweight,
                 x_axes=("mass", "rapidity", "pt"), second_slices=(None, "mass", "rapidity", "pt"), kin_filter=(),
                 kinds=("perobservable", "allobservables", "localperobservable", "localallobservables"), maxevents=None, use_cache=True):
-    # --mode sigmaeffnew: the plots of SigmaEff.sh in one job, with the same contents and file names:
-    #   "perobservable":  those of SigmaEff(), one plot per observable, for every x axis of x_axes (--mass-rapidity) and
-    #                     second slices of second_slices (--second-slice, None: none; skipped if equal to the x axis), one
+    # --mode sigmaeffnew, all plots in one job:
+    #   "perobservable":  one plot per observable, for every x axis of x_axes (--x-axes) and
+    #                     second slices of second_slices (--second-slices, None: none; skipped if equal to the x axis), one
     #                     plot per dimuon pT cut (none with the dimuon pT slices); always the mZ filters
-    #   "allobservables": those of SigmaEffAllObservables() (--all-observables), all observables on one plot, without and
+    #   "allobservables": all observables on one plot, without and
     #                     with the mZ filters, without slice and with the slices of each quantity of kin_filter
     # and against the impact parameter b, the local sigma_eff(b) / sigma_0 = 1 / E(b): E(b) the enhancement factor DY /
     # MinBias in the b bin, the one summed into sigma_eff (sigma_eff / sigma_0 = sum w E / sum w E^2, the DY-weighted harmonic
@@ -4545,9 +2973,8 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     #   "localallobservables": all observables on one plot (one curve each), one plot per DY selection of "allobservables":
     #                     without / with the mZ filters, no slice and each slice of the quantities of kin_filter, each dimuon
     #                     pT cut (none with the pT slices)
-    # The same sigma_eff (b bins, quantile maps, nominal_weight, background subtraction, normalisation), but the input files
-    # are read far less often (SigmaEff.sh: 10 jobs, each reading the MinBias samples 2-4 times per observable and the DY
-    # samples once per observable and dimuon pT cut):
+    # The input files are read only once or twice (the removed SigmaEff(): 10 jobs, each reading the MinBias samples 2-4
+    # times per observable and the DY samples once per observable and dimuon pT cut):
     #   1. the quantile maps of all observables from one pass over each MinBias sample, kept with the MinBias b histograms
     #      in QuantileMapCache/ (one JSON file per observable, remade when the MinBias files, the binning, --maxevents or
     #      the code that makes them change; use_cache=False, --no-quantile-cache, remakes them): later runs do not read the
@@ -4557,7 +2984,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     #      TH2D (b bin x selection) per sample and observable
     #   First run: 2 passes over the MinBias samples (the maps, then their b histograms with the DY pass), 1 over the DY
     #   samples; with the cache 1 over the DY samples only.
-    # Differences to SigmaEff(): no point where no DY is left (sum <= 0 after the background subtraction, where SigmaEff()
+    # Differences to the removed SigmaEff(): no point where no DY is left (sum <= 0 after the background subtraction, where it
     # plots an unnormalised value), and the dimuon pT cuts are not rounded to integers.
     t_start = time.time()
     skipped = ("PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality")
@@ -4575,7 +3002,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     if kinds & {"allobservables", "localallobservables"} and not kin_filter:
         print("SigmaEffNew: no --kin-filter, the plots of all observables only without slice")
 
-    # ---- slices of the plots per observable, as SigmaEff(): [low, high[; "expr" only for the printout ----
+    # ---- slices of the plots per observable: [low, high[; "expr" only for the printout ----
     SLICES = {
         "mass": {"bins": [(60, 70), (70, 86), (86, 96), (96, 110), (110, 120)], "expr": "DiMuon_Mass", "tag": "Mass",
                  "label": r"m_{\mu\mu}", "unit": " GeV"},
@@ -4631,7 +3058,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
                                           "x_slices": x_slices, "series_slices": series_slices, "sel": sel})
 
     def AllObservablesSelections():
-        # the DY selections of the plots of all observables, as SigmaEffAllObservables(): (mz, quantity, bounds, pT cut)
+        # the DY selections of the plots of all observables: (mz, quantity, bounds, pT cut)
         pt_inclusive_kin = Inclusive(KIN_SLICES["pt"])
         for mz in (False, True):
             for kin in [None] + kin_filter:
@@ -4643,7 +3070,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
                     for pt_cut in ([None] if kin == "pt" else pt_cut_list):
                         yield mz, kin, bounds, pt_cut
 
-    all_obs_plots = {}  # plots of all observables, as SigmaEffAllObservables(): (mz, quantity, pT cut): [(bounds, selection)]
+    all_obs_plots = {}  # plots of all observables: (mz, quantity, pT cut): [(bounds, selection)]
     if "allobservables" in kinds:
         for mz, kin, bounds, pt_cut in AllObservablesSelections():
             index = Selection(mz, [(kin, *bounds)] if kin is not None else [], pt_cut)
@@ -4676,7 +3103,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
         return ", ".join(parts) or "no cut"
 
     # C++ function: indices of the selections the event passes. mz: both muons in the muon pT window and the dimuon mass
-    # window (the filters of the mZ analysis, as in SigmaEff()); slices [low, high[; the dimuon pT cut pT < cut
+    # window (the filters of the mZ analysis); slices [low, high[; the dimuon pT cut pT < cut
     PARAM = {"mass": "mass", "rapidity": "absy", "pt": "pt", "Ht": "ht"}
 
     def Condition(key):
@@ -4694,7 +3121,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     mz_expr = f"{muon_pt_filter} && DiMuon_Mass > {MASS_WINDOW[0]} && DiMuon_Mass < {MASS_WINDOW[1]}"
 
     # ---- quantile maps and MinBias b histograms: from the cache, the others from one pass over each MinBias sample ----
-    b_bins = array.array("d", np.linspace(0, 1, 20))  # as SigmaEff()
+    b_bins = array.array("d", np.linspace(0, 1, 20))
     n_b = len(b_bins) - 1
     minbias_dfs = {"MinBias": df_MinBias_var, "MCMinBias": df_MCMinBias_var}
     cache_keys = {var: SigmaEffNewCacheKey(var, b_bins, maxevents) for var in observables}
@@ -4752,7 +3179,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
                                      f"SEN_b_{var}", "SEN_sel", "SEN_w")
         return booked
 
-    # backgrounds (BACKGROUNDS), subtracted from the DY data, each to xsec * lumi, in the order of SigmaEff()
+    # backgrounds (BACKGROUNDS), subtracted from the DY data, each to xsec * lumi
     backgrounds = [(sample, df, scale) for samples in BackgroundDataframes(MCScale(df_MCDYJets_var, "MCDY", XSEC_DY), maxevents).values()
                    for sample, (df, scale) in samples.items()]
     data_label = "(Data DY $-$ MC Bkg.)/MinBias" if backgrounds else "Data DY/MinBias"
@@ -4800,7 +3227,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     areas = np.pi * (b_edges[1:] ** 2 - b_edges[:-1] ** 2)  # weight of each b bin: its area in the impact parameter plane
 
     def Enhancement(dy, mb):
-        # E = DY / MinBias per b bin and selection (column of dy), as SigmaEff(): DY and MinBias normalised to unit area (and
+        # E = DY / MinBias per b bin and selection (column of dy): DY and MinBias normalised to unit area (and
         # divided by the bin width with binweight, which cancels), 0 where MinBias is empty (as TH1::Divide). And the DY sum
         # per selection
         scale = widths if binweight else np.ones_like(widths)
@@ -4811,7 +3238,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
         return E, total
 
     def SigmaEffValues(dy, mb):
-        # sigma_eff / sigma_0 for each selection, as SigmaEff(): sum_i w_i E_i / sum_i w_i E_i^2. NaN without DY (sum <= 0)
+        # sigma_eff / sigma_0 for each selection: sum_i w_i E_i / sum_i w_i E_i^2. NaN without DY (sum <= 0)
         # or with E = 0 in all bins
         E, total = Enhancement(dy, mb)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -4840,7 +3267,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
         data_yield = data.sum(axis=0)
         background_yield = np.zeros(n_sel)
         for sample, _, scale in backgrounds:
-            h_bkg = Contents(dy_ptrs[sample][var].GetValue()) * scale  # to xsec * lumi, as h_bkg.Scale(scale) in SigmaEff()
+            h_bkg = Contents(dy_ptrs[sample][var].GetValue()) * scale  # to xsec * lumi
             background_yield += h_bkg.sum(axis=0)
             data = data - h_bkg
         if background_share is None:
@@ -4875,7 +3302,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
         ax_r.grid(which="both", alpha=0.5, zorder=0)
         ax_r.tick_params(axis="both", which="both", labelsize=14, length=6, width=0.8, direction="in")
 
-    # ---- plots per observable, as SigmaEff(), with Data / MC below ----
+    # ---- plots per observable, with Data / MC below ----
     for var in observables:
         if var not in sigma:
             continue
@@ -4971,7 +3398,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
             fig.tight_layout()
             fig.subplots_adjust(hspace=0.06)  # the ratio pad right below the plot
 
-            # file names as SigmaEff(): sigma_eff/<observable>/MZFilters_<X>Bins/<observable>_SigmaEff_MZFilters_<X>Bins[_<S>Slices]_<pT cut><suffix>.pdf
+            # file names: sigma_eff/<observable>/MZFilters_<X>Bins/<observable>_SigmaEff_MZFilters_<X>Bins[_<S>Slices]_<pT cut><suffix>.pdf
             zpt_tag = f"{pt_cut:g}GeVZPtCut" if pt_cut is not None else "NoZPtCut"
             folder_tag = f"MZFilters_{SLICES[x_axis]['tag']}Bins"
             file_tag = folder_tag + (f"_{SLICES[second_slice]['tag']}Slices" if second_slice else "")
@@ -4982,7 +3409,7 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
             print(f"Saved plot: {output_name}")
             plt.close()
 
-    # ---- plots of all observables, as SigmaEffAllObservables() ----
+    # ---- plots of all observables ----
     obs_labels = {
         "PFCands_Ht": r"$H_{T}$",
         "PFCands_InvariantMass": r"$m_{\mathrm{inv}}$",
@@ -5091,7 +3518,6 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
         if ax_r is not None:
             fig.subplots_adjust(hspace=0.06)  # the ratio pad right below the plot
 
-        # file names as SigmaEffAllObservables()
         tags = (["MZFilters"] if mz else []) + ([f"{kin.capitalize()}Bins"] if kin else [])
         folder = "_".join(tags) or "NoFilter"
         zpt_tag = f"{pt_cut:g}GeVZPtCut" if pt_cut is not None else "NoZPtCut"
@@ -5227,784 +3653,6 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     print(f"\nSigmaEffNew: quantile maps {t_maps - t_start:.0f} s, event loop {t_loop - t_maps:.0f} s, sigma_eff and plots {t_end - t_loop:.0f} s")
 
 
-def EnhancementFactorRatioToZ(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, pt_cuts, out_suffix, bins, b_bins, binweight, mass_rapidity):
-
-    if mass_rapidity not in ["mass", "rapidity"]:
-        raise ValueError("the flag \"--mass-rapidity\" must be either 'mass' or 'rapidity'")
-
-    quantile_bins = array.array("d", bins)
-
-    if b_bins is None:
-        b_bins = array.array("d", np.linspace(0, 1, 10))
-        # b_bins = array.array("d", np.concatenate([
-        #                           np.arange(0.00, 0.10, 0.01),
-        #                           np.arange(0.10, 0.20, 0.01),
-        #                           np.arange(0.20, 1.05, 0.05)
-        #                         ])
-        #                     )
-    else:
-        b_bins = array.array("d", b_bins)
-
-    pt_cuts = parse_pt_cuts(pt_cuts)
-
-    def colors_func(n):
-        base = [
-            ROOT.kViolet - 6,
-            ROOT.kBlue + 1,
-            ROOT.kGreen + 2,
-            ROOT.kMagenta + 1,
-            ROOT.kOrange + 7,
-            ROOT.kCyan + 1,
-            ROOT.kViolet + 1,
-            ROOT.kAzure + 1,
-            ROOT.kPink + 7,
-            ROOT.kTeal + 3,
-            ROOT.kSpring + 5,
-            ROOT.kYellow + 2,
-            ROOT.kGray + 2,
-            ROOT.kBlack,
-            ROOT.kRed,
-            ROOT.kOrange - 3,
-            ROOT.kGreen - 3,
-            ROOT.kMagenta - 3,
-            ROOT.kCyan - 3,
-            ROOT.kViolet - 3,
-            ROOT.kAzure - 3,
-            ROOT.kPink - 3,
-
-        ]
-        return [base[i % len(base)] for i in range(n)]
-
-    colours = [
-        ROOT.kViolet - 6,
-        ROOT.kBlue + 1,
-        ROOT.kGreen + 2,
-        ROOT.kMagenta + 1,
-        ROOT.kOrange + 7,
-        ROOT.kCyan + 1,
-        ROOT.kAzure + 1,
-        ROOT.kPink + 7,
-        ROOT.kTeal + 3,
-        ROOT.kSpring + 5,
-        ROOT.kYellow + 2,
-        ROOT.kGray + 2,
-        ROOT.kBlack,
-        ROOT.kRed,
-        ROOT.kOrange - 3,
-        ROOT.kGreen - 3,
-        ROOT.kMagenta - 3,
-        ROOT.kCyan - 3,
-        ROOT.kViolet - 3,
-        ROOT.kAzure - 3,
-        ROOT.kPink - 3,
-        ]
-    
-
-    sigma0 = 70  # mb
-    
-    for var in variables:
-        if var in ["PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality"]:
-            continue
-
-        label = VARIABLES[var]
-        binning = BINNING[var]
-        y_title = "DY/MinBias relative to (DY/MinBias)_{Z}"
-
-        q_column = f"{var}_InvQ"
-        plot_xlabel = f"impact parameter b"
-        b_column = f"{var}_b"
-
-        dummy = ROOT.TObject()
-
-
-        canvas = ROOT.TCanvas(f"c_quantile_ptscan_{var}", "", 1500, 1400)
-        canvas.cd()
-        canvas.SetBottomMargin(0.1)
-        canvas.SetRightMargin(0.05)
-        canvas.SetLeftMargin(0.1)
-        canvas.SetTopMargin(0.05)
-
-        legend = ROOT.TLegend(0.35, 0.65, 0.55, 0.95)
-        legend.SetTextSize(0.02)
-        legend.SetBorderSize(0)
-        legend.SetFillStyle(0)
-        
-        legend_var = ROOT.TLegend(0.15, 0.85, 0.55, 0.95)
-        legend_var.SetTextSize(0.02)
-        legend_var.SetBorderSize(0)
-        legend_var.SetFillStyle(0)
-        legend_var.AddEntry(dummy, f"#bf{{{label}}}", "")
-
-        legend_DataStyle = ROOT.TLine(0.0, 0.0, 0.5, 0.0)
-        legend_DataStyle.SetLineColor(ROOT.kBlack)
-        legend_DataStyle.SetLineWidth(2)
-        legend_DataStyle.SetLineStyle(1)
-
-        legend_MCStyle = ROOT.TLine(0.0, 0.0, 0.5, 0.0)
-        legend_MCStyle.SetLineColor(ROOT.kBlack)
-        legend_MCStyle.SetLineWidth(2)
-        legend_MCStyle.SetLineStyle(2)
-
-        legend.AddEntry(legend_DataStyle, "#bf{Data}", "l")
-        legend.AddEntry(legend_MCStyle, "#bf{MC}", "l")
-
-
-
-        BuildQuantile(df_MinBias_var, var, "MB")
-        BuildQuantile(df_MCMinBias_var, var, "MCMB")
-
-        df_MinBias_q = ApplyQuantileAndIP(df_MinBias_var, var, "MB")
-        df_MCMinBias_q = ApplyQuantileAndIP(df_MCMinBias_var, var, "MCMB")
-
-        h_MinBias_ptr = df_MinBias_q.Histo1D((f"h_MinBias_{var}_quantile", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-        h_MCMinBias_ptr = df_MCMinBias_q.Histo1D((f"h_MCMinBias_{var}_quantile", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-
-        h_MinBias = h_MinBias_ptr.GetValue()
-        h_MCMinBias = h_MCMinBias_ptr.GetValue()
-
-        NormaliseHist(h_MinBias, binweight)
-        NormaliseHist(h_MCMinBias, binweight)
-
-
-
-
-        df_SingleMuon_Z = df_SingleMuon_var.Filter("DiMuon_Mass >= 86 && DiMuon_Mass < 96")
-        df_MCDYJets_Z = df_MCDYJets_var.Filter("DiMuon_Mass >= 86 && DiMuon_Mass < 96")
-
-        df_SingleMuon_Z = DiMuonPtCut(df_SingleMuon_Z, 4)
-        df_MCDYJets_Z = DiMuonPtCut(df_MCDYJets_Z, 4)
-
-        df_SingleMuon_Z = ApplyQuantileAndIP(df_SingleMuon_Z, var, "MB")
-        df_MCDYJets_Z = ApplyQuantileAndIP(df_MCDYJets_Z, var, "MCMB")
-
-        h_Z_ptr = df_SingleMuon_Z.Histo1D(
-            (
-                f"h_Z_{var}",
-                f"; {plot_xlabel}; {y_title}",
-                len(b_bins) - 1,
-                b_bins
-            ),
-            b_column
-        )
-
-        h_MCZ_ptr = df_MCDYJets_Z.Histo1D(
-            (
-                f"h_MCZ_{var}",
-                f"; {plot_xlabel}; {y_title}",
-                len(b_bins) - 1,
-                b_bins
-            ),
-            b_column
-        )
-
-        h_Z = h_Z_ptr.GetValue()
-        h_MCZ = h_MCZ_ptr.GetValue()
-
-        NormaliseHist(h_Z, binweight)
-        NormaliseHist(h_MCZ, binweight)
-
-        ratio_Z_Data = h_Z.Clone(f"ratio_Z_Data_{var}")
-        ratio_Z_Data.Divide(h_MinBias)
-
-        ratio_Z_MC = h_MCZ.Clone(f"ratio_Z_MC_{var}")
-        ratio_Z_MC.Divide(h_MCMinBias)
-
-        x_values = []
-
-        sigma_eff_data_values = []
-        sigma_eff_mc_values = []
-        sigma_eff_data_errors = []
-        sigma_eff_mc_errors = []
-        # inv_mass = [(0, 15), (15, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 86), (86, 96), (96, 100), (100, 110), (110, 120), (120, 130), (130, 140), (140, 150)]
-        # inv_mass = [(0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 80), (80, 90), (90, 100), (100, 110), (110, 120), (120, 130), (130, 140), (140, 150)]
-        inv_mass = [(86, 96), 
-                    # (0, 10),
-                    # # (10, 20), 
-                    # # (20, 30), 
-                    # # (30, 40), 
-                    # # (40, 50), 
-                    # (50, 60), 
-                    # (60, 70), 
-                    # (70, 86), 
-                    # (96, 100), 
-                    # (100, 110), 
-                    # (110, 120), 
-                    # (120, 130), 
-                    # (130, 140), 
-                    # (140, 150)
-                    (0, 30),
-                    (30, 70),
-                    (70, 86),
-                    (96, 110),
-                    (110, 130),
-                    (130, 150)
-                    ]
-        rapidity = [(-2.4, -2), (-2, -1), (-1, -0.5), (-0.5, 0), (0, 0.5), (0.5, 1), (1, 2), (2, 2.4)]
-
-        ratios_Data = []
-        ratios_MC = []
-        ratios_toZ_Data = []
-        ratios_toZ_MC = []
-
-
-        
-
-        
-
-        for index, pt_cut in enumerate(pt_cuts):
-        
-            canvas.cd()          
-
-            print(f"\n\nProcessing DiMuon pT cut: {pt_cut} GeV...\n")
-
-
-            if pt_cut is None or len(pt_cuts) == 0:
-                print(f"\n\nNo DiMuon pT cut specified for quantile plot.\n")
-
-                df_SingleMuon_q = df_SingleMuon_var
-                df_MCDYJets_q = df_MCDYJets_var
-
-            else:
-                pt_cut = int(pt_cut)
-                print(f"\n\nApplying DiMuon pT cuts for quantile plot: {pt_cut} GeV...\n")
-
-                df_SingleMuon_q = DiMuonPtCut(df_SingleMuon_var, pt_cut)
-                df_MCDYJets_q = DiMuonPtCut(df_MCDYJets_var, pt_cut)
-                
-    
-            df_SingleMuon_q = ApplyQuantileAndIP(df_SingleMuon_q, var, "MB")
-            df_MCDYJets_q = ApplyQuantileAndIP(df_MCDYJets_q, var, "MCMB")
-
-            
-            for idx, mass_rap in enumerate(inv_mass) if mass_rapidity == "mass" else enumerate(rapidity):
-
-                print(f"\n\nProcessing DiMuon {mass_rap} range:...\n")
-
-                if mass_rapidity == "mass":
-                    mass = mass_rap
-
-                    print(f"{mass[0]} - {mass[1]} GeV...\n")
-        
-                    df_SingleMuon_massrap = df_SingleMuon_q.Filter(f"DiMuon_Mass >= {mass[0]} && DiMuon_Mass < {mass[1]}")
-                    df_MCDYJets_massrap = df_MCDYJets_q.Filter(f"DiMuon_Mass >= {mass[0]} && DiMuon_Mass < {mass[1]}")
-
-
-                elif mass_rapidity == "rapidity":
-                    rapidity = mass_rap
-                    
-                    print(f"{rapidity[0]} - {rapidity[1]}...\n")
-        
-                    df_SingleMuon_massrap = df_SingleMuon_q.Filter(f"DiMuon_Rapidity >= {rapidity[0]} && DiMuon_Rapidity < {rapidity[1]}")
-                    df_MCDYJets_massrap = df_MCDYJets_q.Filter(f"DiMuon_Rapidity >= {rapidity[0]} && DiMuon_Rapidity < {rapidity[1]}")
-                
-                colour = colours[idx]
-
-        
-
-
-                if mass_rapidity == "mass":                
-                    h_SingleMuon_ptr = df_SingleMuon_massrap.Histo1D((f"h_SingleMuon_{var}_{mass[0]}_{mass[1]}_{pt_cut}", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-                    h_MCDYJets_ptr = df_MCDYJets_massrap.Histo1D((f"h_MCDYJets_{var}_{mass[0]}_{mass[1]}_{pt_cut}", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-                else:
-                    h_SingleMuon_ptr = df_SingleMuon_massrap.Histo1D((f"h_SingleMuon_{var}_{rapidity[0]}_{rapidity[1]}_{pt_cut}", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-                    h_MCDYJets_ptr = df_MCDYJets_massrap.Histo1D((f"h_MCDYJets_{var}_{rapidity[0]}_{rapidity[1]}_{pt_cut}", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-
-                h_SingleMuon = h_SingleMuon_ptr.GetValue()
-                h_MCDYJets = h_MCDYJets_ptr.GetValue()
-
-                NormaliseHist(h_SingleMuon, binweight)
-                NormaliseHist(h_MCDYJets, binweight)
-
-
-                ratio_Data = h_SingleMuon.Clone(f"ratio_sigmaeff_ptscan_data_{var}_pt{pt_cut}")
-                ratio_Data.Divide(h_MinBias)
-                ratios_Data.append(ratio_Data)
-                
-                ratio_MC = h_MCDYJets.Clone(f"ratio_sigmaeff_ptscan_mc_{var}_pt{pt_cut}")
-                ratio_MC.Divide(h_MCMinBias)
-                ratios_MC.append(ratio_MC)
-
-
-                ratio_toZ_Data = ratio_Data.Clone(f"ratio_toZ_sigmaeff_ptscan_data_{var}_pt{pt_cut}")
-                ratio_toZ_MC = ratio_MC.Clone(f"ratio_toZ_sigmaeff_ptscan_mc_{var}_pt{pt_cut}")
-                ratio_toZ_Data.Divide(ratio_Z_Data)
-                ratio_toZ_MC.Divide(ratio_Z_MC)
-
-                ratio_toZ_Data.SetLineColor(colour)
-                ratio_toZ_Data.SetLineWidth(2)
-                ratio_toZ_Data.SetMarkerColor(colour)
-                ratio_toZ_Data.GetXaxis().SetTitle(plot_xlabel)
-                ratio_toZ_Data.GetYaxis().SetTitle(y_title)
-                ratios_toZ_Data.append(ratio_toZ_Data)
-
-                ratio_toZ_MC.SetLineColor(colour)
-                ratio_toZ_MC.SetLineWidth(2)
-                ratio_toZ_MC.SetLineStyle(2)
-                ratio_toZ_MC.SetMarkerColor(colour)
-                ratios_toZ_MC.append(ratio_toZ_MC)
-
-                if idx == 0:
-                    ratio_toZ_Data.Draw("hist")
-                else:
-                    ratio_toZ_Data.Draw("hist same")
-                ratio_toZ_MC.Draw("hist same")
-
-
-
-                if mass_rapidity == "mass":
-                    legend.AddEntry(dummy, f"#color[{colour}]{{{mass[0]} GeV #leq m_{{#mu#mu}} < {mass[1]} GeV}}", "")
-                else:
-                    legend.AddEntry(dummy, f"#color[{colour}]{{{rapidity[0]} #leq y_{{#mu#mu}} < {rapidity[1]}}}", "")
-
-            legend_var.AddEntry(dummy, f"p^{{#mu#mu}}_{{T}} < {pt_cut} GeV", "")
-            
-            ratios_toZ_Data[0].SetMaximum(max(hist.GetMaximum() for hist in ratios_toZ_Data + ratios_toZ_MC if hist.GetMaximum() > 0) * 1.1)
-            ratios_toZ_Data[0].SetMinimum(min(hist.GetMinimum() for hist in ratios_toZ_Data + ratios_toZ_MC if hist.GetMinimum() != 0) * 0.9)
-
-            
-
-        legend.Draw()
-        legend_var.Draw()
-
-        output_dir = f"new_plots/sigma_eff"
-        os.makedirs(output_dir, exist_ok=True)
-
-        if mass_rapidity == "mass":
-            output_name = f"{output_dir}/{var}_EnhFactorRatioToZ_MassBins_{out_suffix}.pdf"
-        else:
-            output_name = f"{output_dir}/{var}_EnhFactorRatioToZ_RapidityBins_{out_suffix}.pdf"
-        
-        canvas.SaveAs(output_name)
-
-        canvas.Close()
-
-
-def MassRapPt3D(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias_var, variables, out_suffix, bins, b_bins, binweight, axes):
-
-    sigma0 = 70  # mb
-    if len(axes) != 2:
-        raise ValueError("The 'axes' argument must contain exactly two elements, e.g., ['mass', 'pt'], ['absrapidity', 'pt'].")
-
-    # Apply di-muon pT cut of 4 GeV for the 3D plot if pt is not specified
-    if "pt" not in axes:
-        df_SingleMuon_var = DiMuonPtCut(df_SingleMuon_var, 4)
-        df_MCDYJets_var = DiMuonPtCut(df_MCDYJets_var, 4)
-
-    quantile_bins = array.array("d", bins)
-
-    if b_bins is None:
-        b_bins = array.array("d", np.linspace(0, 1, 20))
-        # b_bins = array.array("d", np.concatenate([
-        #                           np.arange(0.00, 0.10, 0.01),
-        #                           np.arange(0.10, 0.20, 0.01),
-        #                           np.arange(0.20, 1.05, 0.05)
-        #                         ])
-        #                     )
-    else:
-        b_bins = array.array("d", b_bins)
-
-    # pt_cuts = parse_pt_cuts(pt_cuts)
-    # inv_mass = [(0, 15), (15, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 86), (86, 96), (96, 100), (100, 110), (110, 120), (120, 130), (130, 140), (140, 150)]
-    # inv_mass = [(0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 80), (80, 90), (90, 100), (100, 110), (110, 120), (120, 130), (130, 140), (140, 150)]
-    inv_mass = [
-                # (0, 10),
-                # (10, 20), 
-                # (20, 30), 
-                # (30, 40), 
-                # (40, 50), 
-                # (50, 60), 
-                # (60, 70), 
-                # (70, 86),
-                # (86, 96),
-                # (96, 100), 
-                # (100, 110), 
-                # (110, 120), 
-                # (120, 130), 
-                # (130, 140), 
-                # (140, 150)
-                # (0, 50),
-                (50, 70),
-                (70, 86),
-                (86, 96),
-                (96, 110),
-                (110, 130),
-                (130, 150)
-                ]
-    pt_cuts = [
-                (0, 1),
-                (1, 2), 
-                (2, 3), 
-                (3, 4),
-                (4, 5), 
-                (5, 6), 
-                (6, 7), 
-                (7, 8), 
-                (8, 9), 
-                (9, 10), 
-                # (10, 11), 
-                # (11, 12), 
-                # (12, 13), 
-                # (13, 14), 
-                # (14, 15), 
-                # (15, 16), 
-                # (16, 17), 
-                # (17, 18), 
-                # (18, 19), 
-                # (19, 20)
-                ]
-    rapidity = [
-                (-2.4, -2),
-                (-2, -1),
-                (-1, -0.5),
-                (-0.5, 0),
-                (0, 0.5),
-                (0.5, 1),
-                (1, 2),
-                (2, 2.4)
-                ]
-
-    absrapidity = [
-                (0, 0.5),
-                (0.5, 1),
-                (1, 1.5),
-                (1.5, 2),
-                (2, 2.4)
-                ]
-
-
-    
-    colours = [
-            ROOT.kBlue + 1,
-            ROOT.kGreen + 2,
-            ROOT.kMagenta + 1,
-            ROOT.kOrange + 7,
-            ROOT.kCyan + 1,
-            ROOT.kViolet + 1,
-            ROOT.kAzure + 1,
-            ROOT.kPink + 7,
-            ROOT.kTeal + 3,
-            ROOT.kSpring + 5,
-            ROOT.kYellow + 2,
-            ROOT.kGray + 2,
-            ROOT.kBlack,
-            ROOT.kRed,
-            ROOT.kOrange - 3,
-            ROOT.kGreen - 3,
-            ROOT.kMagenta - 3,
-            ROOT.kCyan - 3,
-            ROOT.kViolet - 3,
-            ROOT.kAzure - 3,
-            ROOT.kPink - 3,
-        ]
-
-    inv_mass_centers = [0.5 * (a + b) for a, b in inv_mass]
-    pt_centers = [0.5 * (a + b) for a, b in pt_cuts]
-    rapidity_centers = [0.5 * (a + b) for a, b in rapidity]
-    absrapidity_centers = [0.5 * (a + b) for a, b in absrapidity]
-
-    mass_edges = sorted(set(edge for bin_range in inv_mass for edge in bin_range))
-    pt_edges = sorted(set(edge for bin_range in pt_cuts for edge in bin_range))
-    rapidity_edges = sorted(set(edge for bin_range in rapidity for edge in bin_range))
-    absrapidity_edges = sorted(set(edge for bin_range in absrapidity for edge in bin_range))
-
-    mass_edges_arr = np.array(sorted(set(e for b in inv_mass for e in b)))
-    pt_edges_arr = np.array(sorted(set(e for b in pt_cuts for e in b)))
-    rapidity_edges_arr = np.array(sorted(set(e for b in rapidity for e in b)))
-    absrapidity_edges_arr = np.array(sorted(set(e for b in absrapidity for e in b)))
-
-    BIN_DEFS = {
-                    "mass": inv_mass,
-                    "pt": pt_cuts,
-                    "rapidity": rapidity,
-                    "absrapidity": absrapidity,
-                }
-    FILTER_COL = {
-                    "mass": "DiMuon_Mass",
-                    "pt": "DiMuon_Pt",
-                    "rapidity": "DiMuon_Rapidity",
-                    "absrapidity": "abs(DiMuon_Rapidity)",
-                }
-
-    AXIS_INFO = {
-                    "mass": {
-                        "label": r"$m_{\mu\mu}\,\mathrm{[GeV]}$",
-                        "edges": mass_edges,
-                        "edges_arr": mass_edges_arr,
-                    },
-                    "pt": {
-                        "label": r"$p^{\mu\mu}_{T}\,\mathrm{[GeV]}$",
-                        "edges": pt_edges,
-                        "edges_arr": pt_edges_arr,
-                    },
-                    "rapidity": {
-                        "label": r"$y_{\mu\mu}$",
-                        "edges": rapidity_edges,
-                        "edges_arr": np.array(rapidity_edges),
-                    },
-                    "absrapidity": {
-                        "label": r"$|y_{\mu\mu}|$",
-                        "edges": absrapidity_edges,
-                        "edges_arr": absrapidity_edges_arr,
-                    }
-                }
-
-    x_axis_name, y_axis_name = axes
-    x_bins = BIN_DEFS[x_axis_name]
-    y_bins = BIN_DEFS[y_axis_name]
-
-    x_info = AXIS_INFO[x_axis_name]
-    y_info = AXIS_INFO[y_axis_name]
-
-    def sigma_eff_error(width_list, E_list, Eerror_list):
-                """
-                Gaussian error propagation for
-
-                    sigma_eff = sum(width_i * E_i) / sum(width_i * E_i^2)
-
-                assuming only E_i has an uncertainty and the E_i uncertainties are statistically independent.
-                """
-
-                normalization = sum(width * E for width, E in zip(width_list, E_list))
-
-                integral = sum(width * E**2 for width, E in zip(width_list, E_list))
-
-                if integral == 0:
-                    return 0
-
-                sigma_eff = normalization / integral
-
-                error_squared = 0.0
-
-                for width, E, Eerror in zip(width_list, E_list, Eerror_list):
-
-                    derivative = (width * (1 - 2 * E * sigma_eff)/integral)
-
-                    error_squared += (derivative * Eerror)**2
-
-                return np.sqrt(error_squared)
-
-    
-    for var in variables:
-        if var in ["PFCands_pt", "PFCands_eta", "PFCands_phi", "PFCands_pvAssocQuality"]:
-            continue
-
-        label = VARIABLES[var]
-        binning = BINNING[var]
-        y_title = "#sigma_{eff}"
-
-        q_column = f"{var}_InvQ"
-        plot_xlabel = f"impact parameter b"
-        b_column = f"{var}_b"
-
-        BuildQuantile(df_MinBias_var, var, "MB")
-        BuildQuantile(df_MCMinBias_var, var, "MCMB")
-
-        df_MinBias_q = ApplyQuantileAndIP(df_MinBias_var, var, "MB")
-        df_MCMinBias_q = ApplyQuantileAndIP(df_MCMinBias_var, var, "MCMB")
-
-        h_MinBias_ptr = df_MinBias_q.Histo1D((f"h_MinBias_{var}_quantile", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-        h_MCMinBias_ptr = df_MCMinBias_q.Histo1D((f"h_MCMinBias_{var}_quantile", f"; {plot_xlabel}; {y_title}", len(b_bins) - 1, b_bins), b_column)
-
-        h_MinBias = h_MinBias_ptr.GetValue()
-        h_MCMinBias = h_MCMinBias_ptr.GetValue()
-
-        NormaliseHist(h_MinBias, binweight)
-        NormaliseHist(h_MCMinBias, binweight)
-
-
-
-        ratios_Data = []
-        ratios_MC = []
-
-        sigma_eff_data_values = []
-        sigma_eff_mc_values = []
-        sigma_eff_data_errors = []
-        sigma_eff_mc_errors = []
-
-        integrals_Data = []
-        integrals_MC = []
-
-        counts_Data = []
-        counts_MC = []
-
-
-        for y_low, y_high in y_bins:
-            print(f"\n\nProcessing {y_axis_name} range: {y_low}-{y_high}...\n")
-
-            df_SingleMuon_y = df_SingleMuon_var.Filter(
-                f"{FILTER_COL[y_axis_name]} >= {y_low} && {FILTER_COL[y_axis_name]} < {y_high}"
-            )
-            df_MCDYJets_y = df_MCDYJets_var.Filter(
-                f"{FILTER_COL[y_axis_name]} >= {y_low} && {FILTER_COL[y_axis_name]} < {y_high}"
-            )
-
-            for x_low, x_high in x_bins:
-                print(f"Processing {y_axis_name} {y_low}-{y_high}, {x_axis_name} {x_low}-{x_high}...\n")
-
-                df_SingleMuon_xy = df_SingleMuon_y.Filter(
-                    f"{FILTER_COL[x_axis_name]} >= {x_low} && {FILTER_COL[x_axis_name]} < {x_high}"
-                )
-                df_MCDYJets_xy = df_MCDYJets_y.Filter(
-                    f"{FILTER_COL[x_axis_name]} >= {x_low} && {FILTER_COL[x_axis_name]} < {x_high}"
-                )
-
-                count_Data = df_SingleMuon_xy.Count().GetValue()
-                count_MC   = df_MCDYJets_xy.Count().GetValue()
-                
-                counts_Data.append((y_low, y_high, x_low, x_high, count_Data))
-                counts_MC.append((y_low, y_high, x_low, x_high, count_MC))
-
-                df_SingleMuon_xy = ApplyQuantileAndIP(df_SingleMuon_xy, var, "MB")
-                df_MCDYJets_xy = ApplyQuantileAndIP(df_MCDYJets_xy, var, "MCMB")
-
-                tag = f"{y_axis_name}{y_low}-{y_high}_{x_axis_name}{x_low}-{x_high}"
-
-                h_SingleMuon_ptr = df_SingleMuon_xy.Histo1D((f"h_SingleMuon_{var}_{tag}", "; impact parameter b; #sigma_{eff}", len(b_bins) - 1, b_bins), b_column)
-                h_MCDYJets_ptr = df_MCDYJets_xy.Histo1D((f"h_MCDYJets_{var}_{tag}", "; impact parameter b; #sigma_{eff}", len(b_bins) - 1, b_bins), b_column)
-
-                h_SingleMuon = h_SingleMuon_ptr.GetValue()
-                h_MCDYJets = h_MCDYJets_ptr.GetValue()
-
-                NormaliseHist(h_SingleMuon, binweight)
-                NormaliseHist(h_MCDYJets, binweight)
-
-
-                ratio_Data = h_SingleMuon.Clone(f"ratio_data_{tag}")
-                ratio_Data.Divide(h_MinBias)
-                ratios_Data.append(ratio_Data)
-
-                ratio_MC = h_MCDYJets.Clone(f"ratio_mc_{tag}")
-                ratio_MC.Divide(h_MCMinBias)
-                ratios_MC.append(ratio_MC)
-
-                # Extract total normalized counts (integral of normalized histogram)
-                # integral_Data = ratio_Data.Integral()
-                # integral_MC = ratio_MC.Integral()
-
-                # integrals_Data.append((y_low, y_high, x_low, x_high, integral_Data))
-                # integrals_MC.append((y_low, y_high, x_low, x_high, integral_MC))
-
-                width_list, E_Data_list, E_MC_list = [], [], []
-                EError_Data_list, EError_MC_list = [], []
-                normalization_Data = normalization_MC = 0.0
-                integral_Data = integral_MC = 0.0
-
-
-                for i in range(1, ratio_Data.GetNbinsX() + 1):
-
-                    b_low = ratio_Data.GetBinLowEdge(i)
-                    b_high = ratio_Data.GetBinLowEdge(i) + ratio_Data.GetBinWidth(i)
-
-                    # Calculate the width each bin
-                    width = np.pi * (b_high**2 - b_low**2)
-                    width_list.append(width)
-
-                    # Enhancement factor (i.e. DY/MinBias) in each bin of the ratio histogram 
-                    E_Data = ratio_Data.GetBinContent(i)
-                    E_MC = ratio_MC.GetBinContent(i)
-                    EError_Data = ratio_Data.GetBinError(i)
-                    EError_MC = ratio_MC.GetBinError(i)
-                    E_Data_list.append(E_Data)
-                    E_MC_list.append(E_MC)
-                    EError_Data_list.append(EError_Data)
-                    EError_MC_list.append(EError_MC)
-
-                    # Calculate the normalization and integral for Data and MC
-                    normalization_Data += width * E_Data
-                    normalization_MC += width * E_MC
-
-                    integral_Data += width * E_Data**2
-                    integral_MC += width * E_MC**2
-
-
-                sigma_eff_Data = (normalization_Data / integral_Data if integral_Data != 0 else 0)
-                sigma_eff_MC = (normalization_MC / integral_MC if integral_MC != 0 else 0)
-
-                sigma_eff_error_Data = sigma_eff_error(width_list, E_Data_list, EError_Data_list)
-                sigma_eff_error_MC = sigma_eff_error(width_list, E_MC_list, EError_MC_list)
-                
-
-                sigma_eff_data_values.append((y_low, y_high, x_low, x_high, sigma_eff_Data))
-                sigma_eff_mc_values.append((y_low, y_high, x_low, x_high, sigma_eff_MC))
-
-                
-
-        nData = np.array(counts_Data)[:, 4].reshape(len(y_bins), len(x_bins))
-        nMC = np.array(counts_MC)[:, 4].reshape(len(y_bins), len(x_bins))
-
-        
-        
-                
-        print(f"Sigma_eff values for Data: {sigma_eff_data_values}")
-        print(f"Sigma_eff values for MC: {sigma_eff_mc_values}")
-
-        # print(f"Sigma_eff values for Data: {integrals_Data}")
-        # print(f"Sigma_eff values for MC: {integrals_MC}")          
-    
-
-
-        data = np.array(sigma_eff_data_values)[:, 4].reshape(len(y_bins), len(x_bins))
-        mc = np.array(sigma_eff_mc_values)[:, 4].reshape(len(y_bins), len(x_bins))
-        # data = np.array(integrals_Data)[:, 4].reshape(len(y_bins), len(x_bins))
-        # mc = np.array(integrals_MC)[:, 4].reshape(len(y_bins), len(x_bins))
-
-        x_centers = [0.5 * (lo + hi) for lo, hi in x_bins]
-        y_centers = [0.5 * (lo + hi) for lo, hi in y_bins]
-
-        fig, (ax, ax_mc) = plt.subplots(1, 2, figsize=(14, 6))
-
-        # --- Data (left) ---
-        mesh = ax.pcolormesh(x_info["edges_arr"], y_info["edges_arr"], data, cmap='viridis')
-        ax.set_title("Data", fontsize=14, fontweight='bold')
-        cbar = fig.colorbar(mesh, ax=ax)
-        cbar.set_label(r"$\sigma_\mathrm{eff} / \sigma_\mathrm{0}$", fontsize=12)
-        # cbar.set_label(r"Event Density $\frac{1}{N} \frac{dN}{db}$", fontsize=12)
-        ax.set_xlabel(x_info["label"], fontsize=12)
-        ax.set_ylabel(y_info["label"], fontsize=12)
-        ax.set_xticks(x_info["edges"])
-        ax.set_yticks(y_info["edges"])
-
-        threshold = (data.max() + data.min()) / 2.0
-        for i, y_c in enumerate(y_centers):
-            for j, x_c in enumerate(x_centers):
-                value = data[i, j]
-                color = "white" if value < threshold else "black"
-                # if value == 0:
-                # ax.text(x_c, y_c, f"{value:.2f}", ha="center", va="center", color=color, fontsize=9)
-                ax.text(x_c, y_c, f"{value:.2f}\nN={int(nData[i, j])}", ha="center", va="center", color=color, fontsize=8)
-
-        # --- MC (right) ---
-        mesh_mc = ax_mc.pcolormesh(x_info["edges_arr"], y_info["edges_arr"], mc, cmap='viridis')
-        ax_mc.set_title("MC", fontsize=14, fontweight='bold')
-        cbar_mc = fig.colorbar(mesh_mc, ax=ax_mc)
-        cbar_mc.set_label(r"$\sigma_\mathrm{eff} / \sigma_\mathrm{0}$", fontsize=12)
-        # cbar_mc.set_label(r"Event Density $\frac{1}{N} \frac{dN}{db}$", fontsize=12)
-        ax_mc.set_xlabel(x_info["label"], fontsize=12)
-        ax_mc.set_ylabel(y_info["label"], fontsize=12)
-        ax_mc.set_xticks(x_info["edges"])
-        ax_mc.set_yticks(y_info["edges"])
-
-        threshold_mc = (mc.max() + mc.min()) / 2.0
-        for i, y_c in enumerate(y_centers):
-            for j, x_c in enumerate(x_centers):
-                value = mc[i, j]
-                color = "white" if value < threshold_mc else "black"
-                # if value == 0:
-                # ax_mc.text(x_c, y_c, f"{value:.2f}", ha="center", va="center", color=color, fontsize=9)
-                ax_mc.text(x_c, y_c, f"{value:.2f}\nN={int(nMC[i, j])}", ha="center", va="center", color=color, fontsize=8)
-
-
-        fig.suptitle(f"Event Activity Observable used here: {VARIABLESFORPYTHON[var]}", fontsize=14, fontweight='bold', y=0.96)
-        fig.tight_layout()
-
-        output = f"new_plots/sigma_eff/{var}_PtMassRapidity3DSigmaEff_{x_axis_name.capitalize()}{y_axis_name.capitalize()}{out_suffix}.pdf"
-        # output = f"new_plots/sigma_eff/{var}_PtMassRapidity3DEventDensity_{x_axis_name.capitalize()}{y_axis_name.capitalize()}{out_suffix}.pdf"
-        plt.savefig(output)
-        plt.show()
-        print(f"\n\nPlotted: {output}!\n\n")
-
-
-
 # def PocketFormulaRatio(df_SingleMuon_var, df_MCDYJets_var, df_NoMPI_var, cz_cuts, out_suffix, jet_pt_col="Jet_pt", jet_eta_col="Jet_eta"):
 #     """
 #     r_{x/2} ratio of arXiv:2307.05693, Eq. (6):
@@ -6125,20 +3773,17 @@ def parse_args():
     )
     parser.add_argument(
         "--mode",
-        choices=["compare", "compare-quantilebinning", "ptscan", "ptscan-quantilebinning", "quantile", "quantile-ptscan", "quantile-all", "DYMinBias", "quantile-all-ptscan", "quantiles", "momentumfractions", "mllyll", "sigmaeff", "sigmaeffnew", "enhfactorratiotoz", "massrappt", "histograms", "averageobservablesvszpt", "variancemethod", "efcomparison", "rapidityvariancekinematics3d", "weights", "all"],
+        choices=["histograms", "sigmaeffnew", "variancemethod", "efcomparison", "all"],
         default="all",
-        help="Run compare plots, diMuon pT scan plots, quantile plots, quantile pT scan plots, all-together quantile plots, all-together quantile pT-cut plots, or all",
+        help="'histograms': histograms of the observables and of the dimuon; 'sigmaeffnew': sigma_eff of the observables; "
+             "'variancemethod': rapidity variance method; 'efcomparison': enhancement factor of the histogram ratio and of "
+             "the rapidity variance method on one plot; 'all': histograms and variancemethod",
     )
     parser.add_argument(
         "--maxevents",
         type=int,
         default=None,
         help="If set, process only the first N Events from each dataframe",
-    )
-    parser.add_argument(
-        "--save-event-counts",
-        action="store_true",
-        help="Save total and selected event counts to a 'txt' file",
     )
     parser.add_argument(
         "--no-plot",
@@ -6151,7 +3796,7 @@ def parse_args():
         # type="*",
         nargs="+",
         default=[None],
-        help="diMuon pT cuts (GeV) to scan in ptscan mode. variancemethod and efcomparison modes: one DY selection with "
+        help="diMuon pT cuts (GeV). variancemethod and efcomparison modes: one DY selection with "
              "dimuon pT < cut per value, 'None' without a dimuon pT cut (default: None)",
     )
     parser.add_argument(
@@ -6166,7 +3811,7 @@ def parse_args():
         nargs="+",
         choices=["pt", "mass", "rapidity", "Ht"],
         default=[],
-        help="Kinematic filter to apply to DY (two possible at the same time): 'pt', 'mass', 'rapidity'. efcomparison and variancemethod modes and sigmaeff --all-observables: the kinematic quantities sliced, one at a time, all in one event loop",
+        help="Kinematic filter to apply to DY (two possible at the same time): 'pt', 'mass', 'rapidity'. efcomparison and variancemethod modes and sigmaeffnew 'allobservables': the kinematic quantities sliced, one at a time, all in one event loop",
     )
     parser.add_argument(
         "--mz-filters",
@@ -6217,19 +3862,7 @@ def parse_args():
         type=float,
         nargs="+",
         default=[0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05, 0.055, 0.06, 0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 1],
-        help="Custom bin edges for quantile histograms (alternative to --quantile-bins)",
-    )
-    parser.add_argument(
-        "--quantile-reference",
-        choices=["Data", "MC", "both"],
-        default="both",
-        help='Use "Data" or "MC" or "both" as the reference histogram when deriving quantile bin edges in compare-quantilebinning mode',
-    )
-    parser.add_argument(
-        "--zoomxmax",
-        type=float,
-        default=140,
-        help='Maximum x-axis value for the zoomed-in plot in compare-quantilebinning mode',
+        help="Custom bin edges for quantile histograms",
     )
     parser.add_argument(
         "--nthreads",
@@ -6240,20 +3873,7 @@ def parse_args():
     parser.add_argument(
         "--slurm",
         action="store_true",
-        help="If set, adjust file paths for running on the CERN SLURM cluster",
-    )
-    parser.add_argument(
-        "--ratio-pt-cuts",
-        choices=["DataMC", "DYZeroBias"],
-        default="DataMC",
-        help='Which ratio to use for the pt-cut scan (default: "DataMC")',
-    )
-    parser.add_argument(
-        "--dimuonmassbins",
-        type=float,
-        nargs="+",
-        default=None,
-        help="Cuts on the di-muon mass histograms",
+        help="No effect (still passed by the submission scripts)",
     )
     parser.add_argument(
         "--nobinweight",
@@ -6263,40 +3883,19 @@ def parse_args():
         help="Disable bin width weighting when normalizing histograms",
     )
     parser.add_argument(
-        "--dimuonmass_cut",
-        type=float,
-        nargs=2,
-        default=[86, 96],
-        help="Cuts on the di-muon mass histograms (two values: min and max; excluding the edges)",
-    )
-    parser.add_argument(
-        "--mass-rapidity",
-        choices=["mass", "rapidity", "pt"],
-        default="mass",
-        help='Choose whether to scan over "mass" or "rapidity" ranges for the enhancement factor ratio to Z plot',
-    )
-    parser.add_argument(
-        "--second-slice",
-        choices=["mass", "rapidity", "pt"],
-        default=None,
-        help="sigmaeff mode: second slices of the DY in each slice of --mass-rapidity (x axis), one series of points per "
-             "second slice on the same plot, plus the inclusive one without the second cut. E.g. '--mass-rapidity rapidity "
-             "--second-slice mass': sigma_eff vs |y_mumu| for each dimuon mass slice and for the whole mass window",
-    )
-    parser.add_argument(
         "--x-axes",
         nargs="+",
         choices=["mass", "rapidity", "pt"],
         default=["mass", "rapidity", "pt"],
-        help="sigmaeffnew mode: the x axes of the plots per observable (as --mass-rapidity of sigmaeff, all in one run)",
+        help="sigmaeffnew mode: the x axes of the plots per observable, all in one run",
     )
     parser.add_argument(
         "--second-slices",
         nargs="+",
         choices=["none", "mass", "rapidity", "pt"],
         default=["none", "mass", "rapidity", "pt"],
-        help="sigmaeffnew mode: the second slices of the plots per observable, 'none' without (as --second-slice of "
-             "sigmaeff, all in one run); the one equal to the x axis is skipped",
+        help="sigmaeffnew mode: the second slices of the plots per observable, 'none' without, all in one run; the one "
+             "equal to the x axis is skipped",
     )
     parser.add_argument(
         "--variance-plots",
@@ -6312,8 +3911,8 @@ def parse_args():
         nargs="+",
         choices=["perobservable", "allobservables", "localperobservable", "localallobservables"],
         default=["perobservable", "allobservables", "localperobservable", "localallobservables"],
-        help="sigmaeffnew mode: which plots, 'perobservable' (those of sigmaeff), 'allobservables' (those of sigmaeff "
-             "--all-observables, quantities of --kin-filter), and the local sigma_eff(b) / sigma_0 = 1/E(b) against the "
+        help="sigmaeffnew mode: which plots, 'perobservable' (one observable per plot, x axes of --x-axes), "
+             "'allobservables' (all observables on one plot, quantities of --kin-filter), and the local sigma_eff(b) / sigma_0 = 1/E(b) against the "
              "impact parameter: 'localperobservable' (per observable, one curve per slice of each quantity of --x-axes) and "
              "'localallobservables' (all observables on one plot, one plot per DY selection of 'allobservables')",
     )
@@ -6324,25 +3923,10 @@ def parse_args():
              "QuantileMapCache/ (they are saved again)",
     )
     parser.add_argument(
-        "--all-observables",
-        action="store_true",
-        help="sigmaeff mode: sigma_eff / sigma_0 of all observables of --vars on one plot (one colour each), for every DY "
-             "selection in one run: no filter and no slice (observables on the x axis), the slices of each quantity of "
-             "--kin-filter on the x axis, the filters of the mZ analysis, the mZ filters and the slices; each with the "
-             "dimuon pT cuts of --pt-cuts (not with the dimuon pT slices). --mass-rapidity and --second-slice ignored",
-    )
-    parser.add_argument(
-        "--axes",
-        choices=["mass", "rapidity", "absrapidity", "pt"],
-        default=["mass", "pt"],
-        nargs="+",
-        help='Choose which axes to use for the 3D enhancement factor plot: "mass", "rapidity", "absrapidity", or "pt"',
-    )
-    parser.add_argument(
         "--ratio",
         choices=["DataMC", "DYMinBias", "both", "DYZ"],
         default="DYMinBias",
-        help="Choose which ratio to use for the pt-cut scan (default: 'DYMinBias'). histograms mode: the ratio pad(s) of the "
+        help="histograms mode (default: 'DYMinBias'): the ratio pad(s) of the "
              "observables compared to MinBias, 'DYMinBias', 'DataMC', or 'both' (two ratio pads: Data / MC, then DY / MinBias; "
              "with --oneplot: Data / MC, then slice / inclusive)",
     )
@@ -6393,66 +3977,20 @@ def main():
 
     df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias = MakeDataframes(args.maxevents)
 
-    # df_SingleMuon = df_SingleMuon.Filter(f"DiMuon_Mass > {args.dimuonmass_cut[0]} && DiMuon_Mass < {args.dimuonmass_cut[1]}")
-    # df_MCDYJets = df_MCDYJets.Filter(f"DiMuon_Mass > {args.dimuonmass_cut[0]} && DiMuon_Mass < {args.dimuonmass_cut[1]}")
-
-    # if args.slurm == True:
-    #     totalEvents = TotalEvents()
-    #     selectedEvents = SelectedEvents(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias)
-    # else:
-    #     totalEvents = TotalEvents_local()
-    #     selectedEvents = SelectedEvents_local(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias)
-
-
-    # for df in [(df_SingleMuon, "Data_DY"), (df_MinBias, "Data_MinBias"), (df_MCDYJets, "MC_DY"), (df_MCMinBias, "MC_MinBias")]:
-    #     total_entries = df[0].Count().GetValue()
-
-    #     print(f"--------{df[1]}--------")
-
-    #     df_Less120GeV = df[0].Filter("PFSelection_PFCands_Ht <= 120").Count().GetValue()
-    #     df_Greater120GeV = df[0].Filter("PFSelection_PFCands_Ht >= 120").Count().GetValue()
-    #     df_120370GeV = df[0].Filter("PFSelection_PFCands_Ht >= 120", "PFSelection_PFCands_Ht <= 370").Count().GetValue()
-    #     df_Greater370GeV = df[0].Filter("PFSelection_PFCands_Ht >= 370").Count().GetValue()
-
-    #     print(f"N_Events with Ht <= 120 GeV: {df_Less120GeV} ({(df_Less120GeV / total_entries) * 100:.2f}%)")
-    #     print(f"N_Events with Ht >= 120 GeV: {df_Greater120GeV} ({(df_Greater120GeV / total_entries) * 100:.2f}%)")
-    #     print(f"N_Events with 120 GeV <= Ht <= 370 GeV: {df_120370GeV} ({(df_120370GeV / total_entries) * 10:.2f}%)")
-    #     print(f"N_Events with Ht >= 370 GeV: {df_Greater370GeV} ({(df_Greater370GeV / total_entries) * 100:.2f}%)")
-
-
     if args.no_plot:
         print("Selections finished. Plotting disabled by --no-plot.")
         return
 
-    if args.mode in ["momentumfractions", "all"]:
-        MomentumFractions(df_SingleMuon, df_MCDYJets, args.pt_cuts, args.output_suffix)
-
-    if args.mode in ["mllyll", "all"]:
-        MassRapidity(df_SingleMuon, df_MCDYJets, args.pt_cuts, args.output_suffix)
-
-    if args.mode in ["sigmaeff", "all"]:
-        SigmaEff(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.pt_cuts, args.output_suffix, args.binweight, args.mass_rapidity, maxevents=args.maxevents, second_slice=args.second_slice,
-                 all_observables=args.all_observables, kin_filter=args.kin_filter)
-    
-    # the plots of sigmaeff and sigmaeff --all-observables (SigmaEff.sh) in one job, reading the input files far less often
+    # sigma_eff of the observables, all plots in one job
     if args.mode == "sigmaeffnew":
         SigmaEffNew(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.pt_cuts, args.output_suffix, args.binweight,
                     x_axes=args.x_axes, second_slices=[None if s == "none" else s for s in args.second_slices],
                     kin_filter=args.kin_filter, kinds=args.sigmaeff_plots, maxevents=args.maxevents,
                     use_cache=not args.no_quantile_cache)
 
-    if args.mode in ["enhfactorratiotoz", "all"]:
-        EnhancementFactorRatioToZ(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.pt_cuts, args.output_suffix, args.q_bins, args.b_bins, args.binweight, args.mass_rapidity)
-
-    if args.mode in ["massrappt", "all"]:
-        MassRapPt3D(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.output_suffix, args.q_bins, args.b_bins, args.binweight, args.axes)
-    
     if args.mode in ["histograms", "all"]:
         Histograms(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.kin_filter, args.ratio, args.axis, args.output_suffix, args.q_bins, args.b_bins, maxevents=args.maxevents, mz_filters=args.mz_filters, yscales=args.yscale, oneplot=args.oneplot, ef_vs_ip=args.ef_vs_ip)
 
-    if args.mode in ["averageobservablesvszpt", "all"]:
-        AverageObservablesVsZpT(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.output_suffix)
-    
     if args.mode in ["variancemethod", "all"]:
         RapidityVarianceMethod(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.output_suffix, args.weight, maxevents=args.maxevents,
                                mz_filters=args.mz_filters, pt_cuts=args.pt_cuts, kin_filter=args.kin_filter, axis=args.axis,
@@ -6463,12 +4001,6 @@ def main():
     if args.mode == "efcomparison":
         EnhancementFactorComparison(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.vars, args.kin_filter, args.pt_cuts, args.output_suffix,
                                     maxevents=args.maxevents, axis=args.axis, plots=args.variance_plots)
-
-    if args.mode in ["rapidityvariancekinematics3d", "all"]:
-        RapidityVarianceKinematics3D(df_SingleMuon, df_MCDYJets, args.output_suffix, args.weight)
-
-    if args.mode in ["weights", "all"]:
-        WeightDistributions(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias, args.output_suffix)
 
     # if args.mode in ["pocketformularatio", "all"]:
     #     df_NoMPI = None

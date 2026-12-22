@@ -1,8 +1,8 @@
 """Configuration and helper functions of NanoAOD_Plotting.py.
 
 Configuration: input files, backgrounds and MC normalisation, the mZ-analysis cuts, observables with their labels and
-binning, and the kinematic slices. Helpers: dataframes and event counts, histograms and their normalisation, yields,
-quantile maps of the impact parameter (and their cache), the rapidity variance, legend and axis styling, slice colours.
+binning, and the kinematic slices. Helpers: dataframes, histograms and their normalisation, yields, quantile maps of
+the impact parameter (and their cache), the rapidity variance, axis styling, slice colours.
 The plotting functions, parse_args() and main() are in NanoAOD_Plotting.py.
 """
 import array
@@ -162,24 +162,6 @@ VARIABLES = {
     "DiMuon_xminll": "x_{min}^{ll}",
 }
 
-VARIABLESFORAVERAGE = {
-    "PFCands_pt": ("\\bar{p}^{PF Cand.}_{T}", "[GeV]"),
-    "PFCands_eta": ("\\eta", ""),
-    "PFCands_phi": ("\\phi", ""),
-    "PFCands_pvAssocQuality": ("PV association quality", ""),
-    "nPFCands": ("N^{PF}_{charged}", ""),
-    "PFCands_Ht": ("H_{T}", "[GeV]"),
-    "PFCands_Pt2sum": ("\\sum_{PF cands} p^{2}_{T}", "[GeV^{2}]"),
-    "PFCands_Psum": ("\\sum_{PF cands} p", "[GeV]"),
-    "PFCands_P2sum": ("\\sum_{PF cands} p^{2}", "[GeV^{2}]"),
-    "PFCands_InvariantMass": ("m_{inv}", "[GeV]"),
-    "DiMuon_Mass": ("m_{\\mu\\mu}", "[GeV]"),
-    "DiMuon_Pt": ("p_{T}^{\\mu\\mu}", "[GeV]"),
-    "DiMuon_P": ("p^{\\mu\\mu}", "[GeV]"),
-    "DiMuon_xmaxll": ("x_{max}^{ll}", ""),
-    "DiMuon_xminll": ("x_{min}^{ll}", ""),
-}
-
 VARIABLESFORPYTHON = {
     "PFCands_pt": r'$p_{T}\,\mathrm{[GeV]}$',
     "PFCands_eta": r'$\eta$',
@@ -322,163 +304,6 @@ def MakeDataframes(maxevents=None):
     df_MCDYJets = df_MCDYJets.Filter("std::abs(genWeight) < 1e6", "genWeight outlier veto")
 
     return df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias
-
-def TotalEvents():
-    print("------------------------")
-    print(f"Reading total events and PF candidates from text files...")
-
-    event_dict = {"SingleMuon": [], "MinBias": [], "MCDY": [], "MCMinBias": {}}
-
-    for dataset in DATASETS:
-        if dataset in ["SingleMuon", "MinBias"]:
-            txt_file = f"{path}/{dataset}_TotalEvents_RunII2016FGH.txt"
-        else:
-            txt_file = f"{path}/{dataset}_TotalEvents.txt"
-        pd_totalEvents = pd.read_csv(txt_file, delimiter="\t")
-        event_dict[dataset] = [int(pd_totalEvents.iloc[0, 1]), int(pd_totalEvents.iloc[1, 1])]
-
-
-    tmp_path = f"{scratch_path}/tmp/TotalEvents_RunII2016FGH.txt"
-    final_path = f"{scratch_path}/TotalEvents_RunII2016FGH.txt"
-
-    with open(tmp_path, "w") as summary_file:
-        summary_file.write("Event Type\tData_SingleMuon\tData_MinBias\tMC_DY\tMC_MinBias\n")
-        summary_file.write(f"Total Events\t{event_dict['SingleMuon'][0]}\t{event_dict['MinBias'][0]}\t{event_dict['MCDY'][0]}\t{event_dict['MCMinBias'][0]}\n")
-        summary_file.write(f"Total PF Cands\t{event_dict['SingleMuon'][1]}\t{event_dict['MinBias'][1]}\t{event_dict['MCDY'][1]}\t{event_dict['MCMinBias'][1]}\n")
-    
-    os.replace(tmp_path, final_path)
-
-    pd_totalEvents_summary = pd.read_csv(final_path, delimiter="\t")
-    print(f"\n{pd_totalEvents_summary}\n")
-
-    print(f"Total events and PF candidates summary written to '{final_path}'!")
-
-    print("\n------------------------")
-
-
-    return {"SingleMuon": [event_dict['SingleMuon'][0], event_dict['SingleMuon'][1]],
-            "MinBias": [event_dict['MinBias'][0], event_dict['MinBias'][1]],
-            "MCDY": [event_dict['MCDY'][0], event_dict['MCDY'][1]],
-            "MCMinBias": [event_dict['MCMinBias'][0], event_dict['MCMinBias'][1]]
-            }
-
-
-def SelectedEvents(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias):
-
-    print("------------------------\n")
-
-    print(f"Calculating selected events and PF candidates from NanoAODs...")
-
-    event_dict = {"SingleMuon":
-                  [int(df_SingleMuon.Count().GetValue()), int(df_SingleMuon.Sum("PFSelection_nPFCands").GetValue())],
-                  "MinBias":
-                  [int(df_MinBias.Count().GetValue()), int(df_MinBias.Sum("PFSelection_nPFCands").GetValue())],
-                  "MCDY":
-                  [int(df_MCDYJets.Count().GetValue()), int(df_MCDYJets.Sum("PFSelection_nPFCands").GetValue())],
-                  "MCMinBias":
-                  [int(df_MCMinBias.Count().GetValue()), int(df_MCMinBias.Sum("PFSelection_nPFCands").GetValue())]
-                  }
-
-    tmp_path = f"{scratch_path}/tmp/SelectedEvents_RunII2016FGH.txt"
-    final_path = f"{scratch_path}/SelectedEvents_RunII2016FGH.txt"
-
-    with open(tmp_path, "w") as summary_file:
-        summary_file.write("Event Type\tData_SingleMuon\tData_MinBias\tMC_DY\tMC_MinBias\n")
-        summary_file.write(f"Selected Events\t{event_dict['SingleMuon'][0]}\t{event_dict['MinBias'][0]}\t{event_dict['MCDY'][0]}\t{event_dict['MCMinBias'][0]}\n")
-        summary_file.write(f"Selected PF Cands\t{event_dict['SingleMuon'][1]}\t{event_dict['MinBias'][1]}\t{event_dict['MCDY'][1]}\t{event_dict['MCMinBias'][1]}\n")
-    
-    os.replace(tmp_path, final_path)
-
-    pd_selectedEvents_summary = pd.read_csv(final_path, delimiter="\t")
-    print(f"\n{pd_selectedEvents_summary}\n")
-
-    print(f"Selected events and PF candidates summary written to '{final_path}'!")
-
-    print("\n------------------------")
-
-    return {"SingleMuon": [event_dict['SingleMuon'][0], event_dict['SingleMuon'][1]],
-            "MinBias": [event_dict['MinBias'][0], event_dict['MinBias'][1]],
-            "MCDY": [event_dict['MCDY'][0], event_dict['MCDY'][1]],
-            "MCMinBias": [event_dict['MCMinBias'][0], event_dict['MCMinBias'][1]]
-            }
-
-
-def TotalEvents_local():
-    print("------------------------")
-    print(f"Reading total events and PF candidates from text files...")
-
-
-    event_dict = {"SingleMuon": [], "MinBias": [], "MCDY": [], "MCMinBias": {}}
-
-    for dataset in DATASETS:
-        txt_file = f"{path}/{dataset}_TotalEvents.txt"
-        pd_totalEvents = pd.read_csv(txt_file, delimiter="\t")
-        event_dict[dataset] = [int(pd_totalEvents.iloc[0, 1]), int(pd_totalEvents.iloc[1, 1])]
-
-
-    tmp_path = f"{path}/tmp/TotalEvents.txt"
-    final_path = f"{path}/TotalEvents.txt"
-
-    with open(tmp_path, "w") as summary_file:
-        summary_file.write("Event Type\tData_SingleMuon\tData_MinBias\tMC_DY\tMC_MinBias\n")
-        summary_file.write(f"Total Events\t{event_dict['SingleMuon'][0]}\t{event_dict['MinBias'][0]}\t{event_dict['MCDY'][0]}\t{event_dict['MCMinBias'][0]}\n")
-        summary_file.write(f"Total PF Cands\t{event_dict['SingleMuon'][1]}\t{event_dict['MinBias'][1]}\t{event_dict['MCDY'][1]}\t{event_dict['MCMinBias'][1]}\n")
-
-    os.replace(tmp_path, final_path)
-
-    pd_totalEvents_summary = pd.read_csv(final_path, delimiter="\t")
-    print(f"\n{pd_totalEvents_summary}\n")
-
-    print(f"Total events and PF candidates summary written to '{final_path}'!")
-
-    print("\n------------------------")
-
-
-    return {"SingleMuon": [event_dict['SingleMuon'][0], event_dict['SingleMuon'][1]],
-            "MinBias": [event_dict['MinBias'][0], event_dict['MinBias'][1]],
-            "MCDY": [event_dict['MCDY'][0], event_dict['MCDY'][1]],
-            "MCMinBias": [event_dict['MCMinBias'][0], event_dict['MCMinBias'][1]]
-            }
-
-
-def SelectedEvents_local(df_SingleMuon, df_MinBias, df_MCDYJets, df_MCMinBias):
-
-    print("------------------------\n")
-
-    print(f"Calculating selected events and PF candidates from NanoAODs...")
-
-    event_dict = {"SingleMuon":
-                  [int(df_SingleMuon.Count().GetValue()), int(df_SingleMuon.Sum("PFSelection_nPFCands").GetValue())],
-                  "MinBias":
-                  [int(df_MinBias.Count().GetValue()), int(df_MinBias.Sum("PFSelection_nPFCands").GetValue())],
-                  "MCDY":
-                  [int(df_MCDYJets.Count().GetValue()), int(df_MCDYJets.Sum("PFSelection_nPFCands").GetValue())],
-                  "MCMinBias":
-                  [int(df_MCMinBias.Count().GetValue()), int(df_MCMinBias.Sum("PFSelection_nPFCands").GetValue())]
-                  }
-
-    tmp_path = f"{path}/tmp/SelectedEvents.txt"
-    final_path = f"{path}/SelectedEvents.txt"
-
-    with open(tmp_path, "w") as summary_file:
-        summary_file.write("Event Type\tData_SingleMuon\tData_MinBias\tMC_DY\tMC_MinBias\n")
-        summary_file.write(f"Selected Events\t{event_dict['SingleMuon'][0]}\t{event_dict['MinBias'][0]}\t{event_dict['MCDY'][0]}\t{event_dict['MCMinBias'][0]}\n")
-        summary_file.write(f"Selected PF Cands\t{event_dict['SingleMuon'][1]}\t{event_dict['MinBias'][1]}\t{event_dict['MCDY'][1]}\t{event_dict['MCMinBias'][1]}\n")
-
-    os.replace(tmp_path, final_path)
-
-    pd_selectedEvents_summary = pd.read_csv(final_path, delimiter="\t")
-    print(f"\n{pd_selectedEvents_summary}\n")
-
-    print(f"Selected events and PF candidates summary written to '{final_path}'!")
-
-    print("\n------------------------")
-
-    return {"SingleMuon": [event_dict['SingleMuon'][0], event_dict['SingleMuon'][1]],
-            "MinBias": [event_dict['MinBias'][0], event_dict['MinBias'][1]],
-            "MCDY": [event_dict['MCDY'][0], event_dict['MCDY'][1]],
-            "MCMinBias": [event_dict['MCMinBias'][0], event_dict['MCMinBias'][1]]
-            }
 
 def DiMuonPtCut(df, pt_cut):
     df = df.Filter(f"DiMuon_Pt < {pt_cut}")
@@ -775,6 +600,7 @@ def ApplyQuantileAndIP(df, var, map_name):
 
 
 def inverse_cdf_from_hist(h, target_cdf):
+    # x where the CDF of h reaches target_cdf, linear within the bin. Not used at the moment
     total = h.Integral()
     if total <= 0:
         return None
@@ -805,73 +631,6 @@ def inverse_cdf_from_hist(h, target_cdf):
 
     return h.GetBinLowEdge(h.GetNbinsX() + 1)
 
-
-def quantile_edges_from_hist(hist, quantile_bins):
-    if not quantile_bins or len(quantile_bins) < 2:
-        return None
-
-    edges = []
-    for q in reversed(quantile_bins):
-        edge = inverse_cdf_from_hist(hist, 1.0 - q)
-        if edge is None:
-            return None
-        edges.append(edge)
-
-    return edges
-
-def CopyLegendStyle(source, target):
-    # Text
-    target.SetTextFont(source.GetTextFont())
-    target.SetTextSize(source.GetTextSize())
-    target.SetTextColor(source.GetTextColor())
-    target.SetTextAlign(source.GetTextAlign())
-
-    # Fill
-    target.SetFillColor(source.GetFillColor())
-    target.SetFillStyle(source.GetFillStyle())
-
-    # Border
-    target.SetBorderSize(source.GetBorderSize())
-    target.SetLineColor(source.GetLineColor())
-    target.SetLineStyle(source.GetLineStyle())
-    target.SetLineWidth(source.GetLineWidth())
-
-    # Margins / spacing
-    target.SetMargin(source.GetMargin())
-
-    # Entry separation
-    target.SetEntrySeparation(source.GetEntrySeparation())
-
-    # Number of columns
-    target.SetNColumns(source.GetNColumns())
-
-    # Header
-    # target.SetHeader(source.GetHeader())
-
-
-def CopyLegend(source, target):
-    CopyLegendStyle(source, target)
-
-    for entry in source.GetListOfPrimitives():
-        target.AddEntry(
-            entry.GetObject(),
-            entry.GetLabel(),
-            entry.GetOption()
-        )
-
-def BuildAverageEventActivityObservable(df, var):
-
-    if "PFCands_Rapidity" not in df.GetColumnNames():
-        df = df.Define("PFCands_Rapidity", "auto pz = PFCands_pt * sinh(PFCands_eta);"
-                        "return 0.5f * log((PFCands_energy + pz) / (PFCands_energy - pz));")
-    else:
-        print("PFCands_Rapidity already exists in the DataFrame.")
-        return df
-
-    # pT/E ratio per PF candidate
-    df = df.Define("PFCands_pToverE",
-        "return PFCands_pt / PFCands_energy;")
-    return df
 
 def VarianceCalculation(df, df_name, weight = False):
 
@@ -968,7 +727,7 @@ def Cuts(bins):
 
 
 def SliceColours(n):
-    # n colours (hex) for n slices on one plot (SigmaEff() --second-slice, Histograms() --oneplot). Up to 5: blue, aqua,
+    # n colours (hex) for n slices on one plot (SigmaEffNew() second slices, Histograms() --oneplot). Up to 5: blue, aqua,
     # yellow, green, red, a set of the dataviz reference palette in which every pair stays apart on white, also for
     # colour-blind readers (all-pairs OKLab Delta E >= 17 normal vision, >= 8 CVD); up to 8 the whole palette in its fixed
     # order; up to 22 (e.g. the pT slices) one distinct colour each: 22 colours of the colorcet Glasbey palettes inside the
@@ -992,7 +751,8 @@ def SliceColours(n):
 # ----------------------------------------------------------------------------------------------------------------------
 # quantile maps and MinBias impact parameter histograms of SigmaEffNew(), kept between runs, one JSON file per observable
 SIGMAEFFNEW_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "QuantileMapCache")
-# C++ namespaces of the quantile maps of SigmaEffNew(), {var}InvQMap<name> (ApplyQuantileAndIP), other than those of SigmaEff()
+# C++ namespaces of the quantile maps of SigmaEffNew(), {var}InvQMap<name> (ApplyQuantileAndIP), other than those of the
+# other plots
 SIGMAEFFNEW_MAPS = {"MinBias": "NewMB", "MCMinBias": "NewMCMB"}
 
 

@@ -11,6 +11,7 @@ Usage:
     python3 validation/run_reference.py --out /work/zoghafoo/WMassRestructure/reference --slurm   # on Slurm
     python3 validation/run_reference.py --out /work/zoghafoo/WMassRestructure/reference           # here, 10 at a time
     python3 validation/run_reference.py --out <dir> --only SigmaEffNew EFComparison_IP   # some jobs only
+    python3 validation/run_reference.py --out <dir> --slurm --exclude t3wn85,t3wn86      # not on these nodes
 """
 import argparse
 import concurrent.futures
@@ -121,10 +122,11 @@ def RunLocal(name, job_dir):
     return name, exit_code, time.time() - start
 
 
-def Submit(name, job_dir, label, partition, mem, time_limit):
+def Submit(name, job_dir, label, partition, mem, time_limit, exclude=None):
     # one Slurm job (1 CPU: --maxevents runs single-threaded); the environment of this shell (LCG view) is passed on
     result = subprocess.run(["sbatch", "--parsable", f"--job-name=ref_{label}_{name}", f"--partition={partition}",
                              f"--mem={mem}", f"--time={time_limit}", "--cpus-per-task=1",
+                             *([f"--exclude={exclude}"] if exclude else []),
                              f"--output={os.path.join(job_dir, 'slurm.txt')}", os.path.join(job_dir, "job.sh")],
                             capture_output=True, text=True)
     if result.returncode != 0:
@@ -144,6 +146,8 @@ def main():
     parser.add_argument("--partition", default="short", help="Slurm partition (default: short, 1 h)")
     parser.add_argument("--mem", default="8G", help="memory per Slurm job (default: 8G)")
     parser.add_argument("--time", default="00:50:00", help="time limit per Slurm job (default: 00:50:00)")
+    parser.add_argument("--exclude", default=None, help="Slurm nodes not to use, e.g. t3wn85,t3wn86 (nodes too slow to "
+                                                         "read the input files)")
     args = parser.parse_args()
 
     jobs = Jobs()
@@ -172,7 +176,7 @@ def main():
     job_dirs = {name: PrepareJob(name, a, out, args.code_dir, args.maxevents) for name, a in jobs.items()}
     if args.slurm:
         label = os.path.basename(out)
-        ids = {name: Submit(name, job_dir, label, args.partition, args.mem, args.time) for name, job_dir in job_dirs.items()}
+        ids = {name: Submit(name, job_dir, label, args.partition, args.mem, args.time, args.exclude) for name, job_dir in job_dirs.items()}
         with open(os.path.join(out, "slurm_jobs.txt"), "a") as f:
             f.writelines(f"{job_id} {name}\n" for name, job_id in ids.items())
         print(f"{len(ids)} jobs submitted to the {args.partition} partition ({args.maxevents} events), outputs in {out}/jobs/,"
