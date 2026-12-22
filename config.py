@@ -1,9 +1,9 @@
 """Configuration of the plotting code, read from the YAML files in configurations/.
 
-    paths.yaml        input folder, scratch folder, folder of the quantile-map cache
+    paths.yaml        input folder, scratch folder, folder of the quantile-map cache, folder of the histogram files
     samples.yaml      the four main samples and their roles, the DY cross section, the backgrounds
-    selections.yaml   cuts of the mZ analysis, kinematic slices, slices of SigmaEffNew()
-    observables.yaml  labels and binning of the observables, binning of the variance method, b~ bins
+    selections.yaml   cuts of the mZ analysis, kinematic slices, slices of SigmaEffNew(), DY selections of make_histos.py
+    observables.yaml  labels and binning of the observables, binning of the variance method, b~ bins, fine binning
     plots.yaml        yield printout and the CMS reference yields
 
 Each file is checked when it is read (missing and unknown keys, numbers, bin edges, colours, names that refer to other
@@ -128,7 +128,7 @@ def Colour(where, value):
 # paths.yaml
 # ---------------------------------------------------------------------------------------------------------------------
 
-_paths = Keys("paths.yaml", Load("paths.yaml"), ("input_dir", "scratch_dir", "quantile_map_cache"))
+_paths = Keys("paths.yaml", Load("paths.yaml"), ("input_dir", "scratch_dir", "quantile_map_cache", "histograms_dir"))
 INPUT_DIR = Text("paths.yaml: input_dir", _paths["input_dir"]).rstrip("/")
 
 scratch_path = os.environ.get("SCRATCH_DIR", Text("paths.yaml: scratch_dir", _paths["scratch_dir"]))
@@ -136,6 +136,9 @@ print(f"Using scratch path: {scratch_path}")
 
 # quantile maps and MinBias impact parameter histograms of SigmaEffNew(), kept between runs, one JSON file per observable
 SIGMAEFFNEW_CACHE_DIR = os.path.join(CODE_DIR, Text("paths.yaml: quantile_map_cache", _paths["quantile_map_cache"]))
+
+# histogram files of make_histos.py: <HISTOGRAMS_DIR>/observables_<tag>/<sample>.h5
+HISTOGRAMS_DIR = Text("paths.yaml: histograms_dir", _paths["histograms_dir"]).rstrip("/")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -208,7 +211,7 @@ for _background in BACKGROUNDS.values():
 # ---------------------------------------------------------------------------------------------------------------------
 
 _selections = Keys("selections.yaml", Load("selections.yaml"),
-                   ("muon_pt_cut", "mass_window", "kin_slices", "sigmaeffnew_slices"))
+                   ("muon_pt_cut", "mass_window", "kin_slices", "sigmaeffnew_slices", "histogram_selections"))
 
 MUON_PT_CUT = Pair("selections.yaml: muon_pt_cut", _selections["muon_pt_cut"])  # (low, high) GeV, both muons
 MASS_WINDOW = Pair("selections.yaml: mass_window", _selections["mass_window"])  # (low, high) GeV
@@ -232,12 +235,32 @@ for _kind, _slice in Keys("selections.yaml: sigmaeffnew_slices", _selections["si
     SIGMAEFFNEW_SLICES[_kind] = {"bins": Slices(f"{_where}: bins", _slice["bins"]),
                                  **{key: Text(f"{_where}: {key}", _slice[key]) for key in ("expr", "tag", "label", "unit")}}
 
+# DY selections of make_histos.py (selection.py, HistogramSelections()): the quantities sliced one at a time (KIN_SLICES),
+# the dimuon pT cuts (None: no cut) and the quantities sliced two at a time (SIGMAEFFNEW_SLICES)
+_hist_sel = Keys("selections.yaml: histogram_selections", _selections["histogram_selections"],
+                 ("slices", "dimuon_pt_cuts", "two_slices"))
+HISTOGRAM_SLICES = Names("selections.yaml: histogram_selections: slices", _hist_sel["slices"])
+HISTOGRAM_TWO_SLICES = Names("selections.yaml: histogram_selections: two_slices", _hist_sel["two_slices"])
+for _key, _kinds, _allowed in (("slices", HISTOGRAM_SLICES, KIN_SLICES), ("two_slices", HISTOGRAM_TWO_SLICES, SIGMAEFFNEW_SLICES)):
+    for _kind in _kinds:
+        if _kind not in _allowed:
+            raise ConfigError(f"selections.yaml: histogram_selections: {_key}: {_kind} is not one of {list(_allowed)}")
+    if len(set(_kinds)) != len(_kinds):
+        raise ConfigError(f"selections.yaml: histogram_selections: {_key}: {_kinds} has a quantity twice")
+_pt_cuts = _hist_sel["dimuon_pt_cuts"]
+if not isinstance(_pt_cuts, list) or not _pt_cuts:
+    raise ConfigError(f"selections.yaml: histogram_selections: dimuon_pt_cuts: expected a list, got {_pt_cuts!r}")
+HISTOGRAM_PT_CUTS = [None if _cut is None else float(Number("selections.yaml: histogram_selections: dimuon_pt_cuts", _cut))
+                     for _cut in _pt_cuts]
+if len(set(HISTOGRAM_PT_CUTS)) != len(HISTOGRAM_PT_CUTS):
+    raise ConfigError(f"selections.yaml: histogram_selections: dimuon_pt_cuts: {_pt_cuts} has a cut twice")
+
 
 # ---------------------------------------------------------------------------------------------------------------------
 # observables.yaml
 # ---------------------------------------------------------------------------------------------------------------------
 
-_observables = Keys("observables.yaml", Load("observables.yaml"), ("observables", "variance_binning", "btilde_bins"))
+_observables = Keys("observables.yaml", Load("observables.yaml"), ("observables", "variance_binning", "btilde_bins", "fine_binning"))
 
 # ROOT label, matplotlib label and binning of each observable ([n_bins, min, max] or bin edges)
 VARIABLES, VARIABLESFORPYTHON, BINNING = {}, {}, {}
@@ -259,6 +282,30 @@ for _var, _edges in Mapping("observables.yaml: variance_binning", _observables["
 _btilde = Keys("observables.yaml: btilde_bins", _observables["btilde_bins"], ("n_bins", "min", "max"))
 _n_bins, _low, _high = Binning("observables.yaml: btilde_bins", _btilde)
 IP_B_BINS = np.linspace(_low, _high, _n_bins + 1)
+
+# fine binning of the event-activity observables in make_histos.py: FINE_EDGES {observable: bin edges}, regular bins of
+# width step from min to max. Every edge of BINNING and VARIANCE_EDGES must be one of them (exactly, as a number), so
+# that their histograms are sums of fine bins
+FINE_EDGES = {}
+for _var, _fine in Mapping("observables.yaml: fine_binning", _observables["fine_binning"]).items():
+    _where = f"observables.yaml: fine_binning: {_var}"
+    if _var not in VARIABLES:
+        raise ConfigError(f"{_where}: {_var} is not in observables")
+    Keys(_where, _fine, ("step", "min", "max"))
+    _step = Number(f"{_where}: step", _fine["step"])
+    _low, _high = Pair(_where, [_fine["min"], _fine["max"]])
+    _n = round((_high - _low) / _step)
+    if _step <= 0 or _n < 1 or _low + _n * _step != _high:
+        raise ConfigError(f"{_where}: max - min = {_high - _low} is not a whole number of steps {_step}")
+    FINE_EDGES[_var] = [float(_low + _k * _step) for _k in range(_n + 1)]
+    _fine_set = set(FINE_EDGES[_var])
+    for _name, _coarse in (("binning", BINNING[_var]), ("variance_binning", VARIANCE_EDGES.get(_var, []))):
+        if len(_coarse) == 3 and _name == "binning":
+            _coarse = list(np.linspace(_coarse[1], _coarse[2], int(_coarse[0]) + 1))
+        _outside = [_x for _x in _coarse if _x not in _fine_set]
+        if _outside:
+            raise ConfigError(f"{_where}: the edges {_outside} of its {_name} are not edges of the fine binning (step "
+                              f"{_step} from {_low} to {_high})")
 
 
 # ---------------------------------------------------------------------------------------------------------------------

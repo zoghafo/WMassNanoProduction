@@ -10,3 +10,6 @@ scratch_dir: /scratch/zoghafoo
 # quantile maps and MinBias impact parameter histograms of SigmaEffNew(), kept between runs, one JSON file per
 # observable; relative to the folder of the code
 quantile_map_cache: QuantileMapCache
+
+# histogram files of make_histos.py: <histograms_dir>/observables_<tag>/<sample>.h5
+histograms_dir: /work/zoghafoo/WMassHistograms

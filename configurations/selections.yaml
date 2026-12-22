@@ -57,3 +57,16 @@ sigmaeffnew_slices:
     unit: ' GeV'
     bins: [[0, 2], [0, 4], [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11],
            [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19], [19, 20]]
+
+# DY selections of make_histos.py, each with its own histograms of the DY data, DY MC and backgrounds (selection.py,
+# HistogramSelections()); MinBias is never cut.
+#   slices:          no slice, and one slice at a time of each of these quantities (kin_slices); each without and with
+#                    the mZ filters (with them, no mass slices outside the mass window)
+#   dimuon_pt_cuts:  each of those with each of these dimuon pT cuts pT < cut (null: no cut), except the dimuon pT slices.
+#                    The sums of the variance method are filled for these selections only
+#   two_slices:      one slice each of two of these quantities at once (sigmaeffnew_slices), for every pair of them,
+#                    always with the mZ filters; with the dimuon pT cuts unless one of the two is the dimuon pT
+histogram_selections:
+  slices: [pt, mass, Ht, rapidity]
+  dimuon_pt_cuts: [null, 4]
+  two_slices: [mass, rapidity, pt]

@@ -4,8 +4,14 @@ pT cuts, and the grid of DY selections of the plots.
 The cuts and slices are in configurations/selections.yaml, read by config.py. A DY selection is (mz, kin, bounds, pt_cut):
 without or with the mZ filters, a slice [low, high[ of the quantity kin (None: no slice; its expression KIN_EXPR[kin]), a
 dimuon pT cut pT < pt_cut (None: no cut). MinBias is never cut.
+
+The DY selections of make_histos.py (HistogramSelections()) are those of the plots: the grid of one slice at a time
+(SelectionGrid(), the selections of the variance method and of the histograms), followed by the selections with two
+slices at once of the plots of SigmaEffNew() per observable. Each has a key, the same for the same events
+(SelectionKey()): with the mZ filters, a mass slice is cut to the mass window.
 """
-from config import KIN_EXPR, KIN_LABEL_MPL, KIN_SLICES, MASS_WINDOW, MUON_PT_CUT
+from config import (HISTOGRAM_PT_CUTS, HISTOGRAM_SLICES, HISTOGRAM_TWO_SLICES, KIN_EXPR, KIN_LABEL_MPL, KIN_SLICES, MASS_WINDOW,
+                    MUON_PT_CUT, SIGMAEFFNEW_SLICES)
 
 # filters of the WRemnants mZ analysis: both muons inside the muon pT window (corrected pT, saved by
 # NanoAOD_EventSelection2.py) and the dimuon mass window, as Filter expressions
@@ -94,3 +100,75 @@ def DYSelection(mz, kin, bounds, pt_cut, no_cut_label="No cut on the DY"):
 def SelectionCode(selections):
     # body of a C++ function (Define) returning the indices of the selections the event passes, as ROOT::RVecD
     return "ROOT::RVecD s; " + " ".join(f"if ({sel['expr']}) s.push_back({i});" for i, sel in enumerate(selections)) + " return s;"
+
+
+def SelectionKey(mz, slices, pt_cut):
+    # key of a DY selection, the same for selections of the same events: (mz, ((kin, low, high), ...) sorted, pt_cut), the
+    # bounds and the cut as floats; with the mZ filters a mass slice cut to the mass window (the events outside it fail them)
+    cuts = []
+    for kin, (low, high) in slices:
+        if mz and kin == "mass":
+            low, high = max(low, MASS_WINDOW[0]), min(high, MASS_WINDOW[1])
+        cuts.append((kin, float(low), float(high)))
+    return (bool(mz), tuple(sorted(cuts)), None if pt_cut is None else float(pt_cut))
+
+
+def TwoSliceGrid(quantities, pt_cuts):
+    # the DY selections with one slice each of two quantities at once, those of the plots of SigmaEffNew() per observable
+    # (an x axis in the slices of one quantity, a curve per slice of another one): for every pair of quantities, every
+    # slice of the one (SIGMAEFFNEW_SLICES) with every slice of the other, always with the mZ filters; each dimuon pT cut
+    # of pt_cuts unless one of the two is the dimuon pT. As (mz, ((kin, bounds), (kin, bounds)), pt_cut)
+    for i, kin_a in enumerate(quantities):
+        for kin_b in quantities[i + 1:]:
+            for bounds_a in SIGMAEFFNEW_SLICES[kin_a]["bins"]:
+                for bounds_b in SIGMAEFFNEW_SLICES[kin_b]["bins"]:
+                    for pt_cut in ([None] if "pt" in (kin_a, kin_b) else pt_cuts):
+                        yield True, ((kin_a, bounds_a), (kin_b, bounds_b)), pt_cut
+
+
+def TwoSliceSelection(mz, slices, pt_cut):
+    # a DY selection of TwoSliceGrid() as DYSelection() makes one with one slice: {"expr", "lines", "tag", "folder", "kin"}
+    # ("kin": the quantities, joined by "_")
+    parts, lines, tags = [], [], []
+    if mz:
+        parts += [MUON_PT_FILTER, MASS_WINDOW_FILTER]
+        lines += MZ_LABEL_LINES_MPL
+        tags.append("MZFilters")
+    for kin, bounds in slices:
+        parts.append(SliceExpr(kin, bounds))
+        lines.append(SliceLabelMpl(kin, bounds))
+        tags.append(f"{kin.capitalize()}{bounds[0]:g}-{bounds[1]:g}")
+    if pt_cut is not None:
+        parts.append(f"DiMuon_Pt < {pt_cut}")
+        lines.append(fr"$p^{{\mu\mu}}_{{T}} < {pt_cut:g}$ GeV")
+        tags.append(f"DiMuonPt{pt_cut:g}GeV")
+    kins = [kin for kin, _ in slices]
+    return {
+        "expr": " && ".join(f"({p})" for p in parts),
+        "lines": lines,
+        "tag": "_".join(tags),
+        "folder": "_".join((["MZFilters"] if mz else []) + [kin.capitalize() for kin in kins]),
+        "kin": "_".join(kins),
+    }
+
+
+def HistogramSelections(slices=None, pt_cuts=None, two_slices=None):
+    # the DY selections of make_histos.py (selections.yaml, histogram_selections), each once: the grid of one slice at a
+    # time (SelectionGrid(), in its order: the selections of the variance method, "variance": True), then the selections
+    # with two slices (TwoSliceGrid()). Each as DYSelection() makes it, with its "key" (SelectionKey())
+    slices = HISTOGRAM_SLICES if slices is None else slices
+    pt_cuts = HISTOGRAM_PT_CUTS if pt_cuts is None else pt_cuts
+    two_slices = HISTOGRAM_TWO_SLICES if two_slices is None else two_slices
+    selections, keys = [], set()
+
+    def Add(selection, key, variance):
+        if key in keys:
+            return
+        keys.add(key)
+        selections.append({**selection, "key": key, "variance": variance})
+
+    for mz, kin, bounds, pt_cut in SelectionGrid(slices, pt_cuts):
+        Add(DYSelection(mz, kin, bounds, pt_cut), SelectionKey(mz, [(kin, bounds)] if kin else [], pt_cut), True)
+    for mz, two, pt_cut in TwoSliceGrid(two_slices, pt_cuts):
+        Add(TwoSliceSelection(mz, two, pt_cut), SelectionKey(mz, two, pt_cut), False)
+    return selections
