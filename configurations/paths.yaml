@@ -1,0 +1,12 @@
+# Folders of the plotting code, read by config.py
+
+# selected-event files of NanoAOD_EventSelection2.py and event-count files (*_TotalEvents_*.txt); the file names are in
+# samples.yaml
+input_dir: /pnfs/psi.ch/cms/trivcat/store/user/zoghafoo/crabsubmission_files/selEvents_new
+
+# scratch folder; the environment variable SCRATCH_DIR overrides it
+scratch_dir: /scratch/zoghafoo
+
+# quantile maps and MinBias impact parameter histograms of SigmaEffNew(), kept between runs, one JSON file per
+# observable; relative to the folder of the code
+quantile_map_cache: QuantileMapCache

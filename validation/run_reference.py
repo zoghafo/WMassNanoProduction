@@ -72,19 +72,19 @@ def Jobs():
 
 
 def CopyCode(code_dir, job_dir):
-    # the Python files of the top folder and the YAML configuration (configs/analysis/, from step 3 on)
+    # the Python files of the top folder and the YAML configuration (configurations/, from step 3 on)
     for name in os.listdir(code_dir):
         if name.endswith(".py"):
             shutil.copy2(os.path.join(code_dir, name), job_dir)
-    configs = os.path.join(code_dir, "configs", "analysis")
+    configs = os.path.join(code_dir, "configurations")
     if os.path.isdir(configs):
-        shutil.copytree(configs, os.path.join(job_dir, "configs", "analysis"))
+        shutil.copytree(configs, os.path.join(job_dir, "configurations"))
 
 
 def GitCommit(code_dir):
     try:
         commit = subprocess.run(["git", "-C", code_dir, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-        dirty = subprocess.run(["git", "-C", code_dir, "status", "--porcelain", "--untracked-files=no", "--", ":(glob)*.py", "configs/analysis"],
+        dirty = subprocess.run(["git", "-C", code_dir, "status", "--porcelain", "--untracked-files=no", "--", ":(glob)*.py", "configurations"],
                                capture_output=True, text=True).stdout.strip()
         return commit + ("+uncommitted changes" if dirty else "")
     except OSError:

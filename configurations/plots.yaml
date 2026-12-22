@@ -1,0 +1,19 @@
+# Plots of the plotting code, read by config.py
+
+# Yields printed in the terminal for these plots, as the WRemnants plotting logs ("Yield information for
+# Stacked/Unstacked processes", makeDataMCStackPlot.py and postfitPlots.py, datagroups.make_yields_df)
+yield_variables: [DiMuon_Mass]
+
+# CMS m(mumu) plot of SMP-23-002 Fig. B.1: log of postfitPlots.py (13 Sep 2024, --prefit --normToData
+# --processGrouping z_dilepton). Prediction normalised to data; uncertainties from the fit (statistical and
+# systematic). [yield, uncertainty] per group
+cms_yields_mll:
+  'Z/gamma*->mumu/tautau': [7498434.83, 12952.16]
+  Other: [26159.17, 1443.71]
+  Data: [7524594.0, 2743.10]
+
+# Members of the groups above: Zmumu (the DY MC) and backgrounds of samples.yaml. The label "Z/gamma*->mumu/tautau"
+# means Z -> tautau is in the Z group, so "Other" holds the remaining backgrounds
+cms_groups_mll:
+  'Z/gamma*->mumu/tautau': [Zmumu, Ztautau]
+  Other: [TTbar, SingleTop, Diboson, PhotonInduced]

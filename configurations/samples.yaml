@@ -1,0 +1,70 @@
+# Samples of the plotting code, read by config.py. File names are relative to input_dir of paths.yaml.
+
+# The four main samples, in this order (MakeDataframes() reads them by position): the selected-event file and, for the
+# MC normalisation, the event-count file: "lumi" row (/fb) of SingleMuon, "weight_sum" row of MCDY
+main_samples:
+  SingleMuon:  # DY data, with the 2016H v4 production of 6 Nov (16.81 /fb), job 569861
+    events: SingleMuon_SelectedEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections2.root
+    normalisation: SingleMuon_TotalEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections2.txt
+  MinBias:
+    events: MinBias_SelectedEvents_NewSelection_WRemnantsCorrections.root
+  MCDY:
+    events: MCDY_SelectedEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections.root
+    normalisation: MCDY_TotalEvents_NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections.txt
+  MCMinBias:
+    events: MCMinBias_SelectedEvents_NewSelection_WRemnantsCorrections.root
+
+# Absolute DY MC normalisation as WRemnants (datagroups.py): MC * xsec * lumi * 1000 / weight_sum
+xsec_dy: 2001.9  # pb, DY -> mumu in WRemnants (utilities/common.py, xsec_DYJetsToLL)
+
+# Z -> tautau with at least one tau -> mu or e (WRemnants utilities/common.py, Z_TAU_TO_LEP_RATIO): cross section
+# xsec_dy * (1 - (1 - tau_to_mu - tau_to_e)^2), used by a background sample whose cross section is "z_tautau"
+tau_branching_ratios:
+  tau_to_mu: 0.1739
+  tau_to_e: 0.1782
+
+# Backgrounds stacked below the DY MC, the first one at the bottom. "samples": selection dataset name and cross section
+# [pb] of WRemnants (datasetDict_2016PostVFP.py, utilities/common.py); each sample is normalised to xsec * lumi * 1000 /
+# its weight_sum as the DY MC, and the samples of one background are summed. Colours of utilities/styles/styles.py,
+# except Z -> tautau and Di-Boson: no purple, which is the DY colour of the observable plots.
+# In all plots of Histograms(), on every axis and slice: stacked with the DY MC in the DiMuon_* plots, subtracted from the
+# DY data in the observables compared to MinBias. Files: <sample>_SelectedEvents_<background_suffix>.root and
+# <sample>_TotalEvents_<background_suffix>.txt
+background_suffix: NewSelection_MuPtAbove15_NoMllCut_WRemnantsCorrections  # output suffix of their selection run
+backgrounds:
+  TTbar:
+    samples:  # group "Top"
+      MCTTbar: 88.29  # TTLeptonic_2016PostVFP
+    label: 't#bar{t}'
+    colour: '#008000'  # "green"
+  SingleTop:
+    samples:  # group "Top", like ttbar
+      MCSingleTschanLepDecays: 3.609  # SingleTschanLepDecays_2016PostVFP
+      MCSingleTtWAntitop: 19.55  # SingleTtWAntitop_2016PostVFP
+      MCSingleTtWTop: 19.55  # SingleTtWTop_2016PostVFP
+      MCSingleTtchanAntitop: 80.0  # SingleTtchanAntitop_2016PostVFP
+      MCSingleTtchanTop: 134.2  # SingleTtchanTop_2016PostVFP
+    label: Single top
+    colour: '#90EE90'  # "lightgreen", next to the ttbar green
+  Ztautau:
+    samples:
+      MCZtautau: z_tautau  # 1161.6 pb, Ztautau_2016PostVFP
+    label: 'Z #rightarrow #tau#tau'
+    colour: '#BD1F01'  # red (WRemnants: purple #964a8b, too close to the DY purple)
+  Diboson:
+    samples:  # group "Diboson"
+      MCWWTo2L2Nu: 12.6
+      MCWWTo1L1Nu2Q: 52.146
+      MCWZTo3LNu: 4.91
+      MCWZTo2Q2L: 5.4341
+      MCWZTo1L1Nu2Q: 11.781
+      MCZZTo2L2Nu: 0.60
+      MCZZTo2Q2L: 5.1
+    label: Di-Boson
+    colour: '#92DADD'  # light cyan (was purple #7A21DD, too close to the DY purple)
+  PhotonInduced:
+    samples:  # group "PhotonInduced"
+      MCGGToLL: 14.93  # GGToLL_2016PostVFP
+      MCQGToDYQTo2L: 1.373  # QGToDYQTo2L_2016PostVFP
+    label: Photon Induced
+    colour: '#FFD700'  # "gold"

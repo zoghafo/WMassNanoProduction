@@ -1,0 +1,83 @@
+# Observables of the plotting code, read by config.py: the event-activity observables (PFCands_*, nPFCands) and the
+# dimuon quantities (DiMuon_*), in the order of the default of --vars.
+#   label:      ROOT (TLatex) axis label
+#   label_mpl:  matplotlib axis label
+#   binning:    {n_bins, min, max}, or a list of at least 4 increasing bin edges
+observables:
+  PFCands_pt:
+    label: 'p_{T} [GeV]'
+    label_mpl: '$p_{T}\,\mathrm{[GeV]}$'
+    binning: {n_bins: 20, min: 0, max: 100}
+  PFCands_eta:
+    label: '\eta'
+    label_mpl: '$\eta$'
+    binning: {n_bins: 20, min: -2.4, max: 2.4}
+  PFCands_phi:
+    label: '\phi'
+    label_mpl: '$\phi$'
+    binning: {n_bins: 20, min: -3.14, max: 3.14}
+  PFCands_pvAssocQuality:
+    label: 'PV association quality'
+    label_mpl: '$^{\mathrm{PV}}\,\mathrm{association\,quality}$'
+    binning: {n_bins: 9, min: 0, max: 9}
+  nPFCands:
+    label: 'N^{PF}_{charged}'
+    label_mpl: '$N_{\mathrm{PF}}^{\mathrm{charged}}$'
+    binning: [3.0, 5.0, 8.0, 11.0, 15.0, 20.0, 27.0, 34.0, 43.0, 54.0, 65.0, 90.0, 130.0, 160.0]
+  PFCands_Ht:
+    label: 'H_{T} [GeV]'
+    label_mpl: '$\mathbf{H_{T}\,\mathbf{[GeV]}}$'
+    binning: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 60, 70,
+              80, 90, 100, 110, 120]
+  PFCands_Pt2sum:
+    label: '\sum_{PF cands} p^{2}_{T} [GeV^{2}]'
+    label_mpl: '$\sum_{\mathrm{PF\,cands}} p_{T}^{2}\,\mathrm{[GeV^{2}]}$'
+    binning: [0, 10, 20, 30, 40, 50, 70, 90, 120, 140, 160, 200, 250, 300, 350, 400]
+  PFCands_Psum:
+    label: '\sum_{PF cands} p [GeV]'
+    label_mpl: '$\sum_{\mathrm{PF\,cands}} p\,\mathrm{[GeV]}$'
+    binning: [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400]
+  PFCands_P2sum:
+    label: '\sum_{PF cands} p^{2} [GeV^{2}]'
+    label_mpl: '$\sum_{\mathrm{PF\,cands}} p^{2}\,\mathrm{[GeV^{2}]}$'
+    binning: [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 250, 300, 400, 500, 600, 800, 1000]
+  PFCands_InvariantMass:
+    label: 'm_{inv} [GeV]'
+    label_mpl: '$\mathbf{m_{\mathbf{inv}}\,\mathbf{[GeV]}}$'
+    binning: [0, 10, 20, 30, 40, 50, 60, 70, 86, 96, 100, 110, 120, 130, 140, 150, 160]
+  DiMuon_Mass:
+    label: 'm_{\mu\mu} [GeV]'
+    label_mpl: '$\mathbf{m_{\mathbf{\mu\mu}}\,\mathbf{[GeV]}}$'
+    binning: [60, 70, 75, 78, 80, 82, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 100, 102, 105, 110, 120]
+  DiMuon_Pt:
+    label: 'p_{T}^{\mu\mu} [GeV]'
+    label_mpl: '$\mathbf{p_{T}^{\mu\mu}\,\mathbf{[GeV]}}$'
+    binning: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54,
+              56, 58, 60]
+  DiMuon_P:
+    label: 'p^{\mu\mu} [GeV]'
+    label_mpl: '$\mathbf{p^{\mu\mu}\,\mathbf{[GeV]}}$'
+    binning: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54,
+              56, 58, 60]
+  DiMuon_xmaxll:
+    label: 'x_{max}^{ll}'
+    label_mpl: '$x_{\mathrm{max}}^{\ell\ell}$'
+    binning: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  DiMuon_xminll:
+    label: 'x_{min}^{ll}'
+    label_mpl: '$x_{\mathrm{min}}^{\ell\ell}$'
+    binning: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+# Bin edges of the rapidity variance method (RapidityVarianceMethod(), EnhancementFactorComparison()), only these
+# observables; for four of them they differ from the binning above
+variance_binning:
+  PFCands_Ht: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]
+  PFCands_Pt2sum: [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400]
+  PFCands_Psum: [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400]
+  PFCands_P2sum: [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 250, 300, 400, 500, 600, 800, 1000]
+  nPFCands: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 40, 50]
+  PFCands_InvariantMass: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160]
+
+# Bins of the estimated impact parameter b~ in [0, 1] of the plots against it outside of SigmaEffNew(): its b bins, so
+# that the quantile-map cache key and the bins are the same
+btilde_bins: {n_bins: 19, min: 0, max: 1}

@@ -17,7 +17,7 @@ import os
 import re
 import sys
 
-SKIP_DIRS = {"__pycache__", "configs"}        # copies of the code and the configuration
+SKIP_DIRS = {"__pycache__", "configurations"}        # copies of the code and the configuration
 SKIP_FILES = {"log.txt", "job.json", "job.sh", "slurm.txt"}
 
 ARGS_ENTRY = re.compile(r"^[{ ]'(\w+)': ")  # first line of an entry of the printed arguments

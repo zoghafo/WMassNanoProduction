@@ -11,15 +11,15 @@ import hashlib
 import json
 import matplotlib.lines as mlines
 
-from utils import (  # configuration
+from config import (  # configuration, read from configurations/
     BACKGROUNDS, BINNING, IP_B_BINS, KIN_EXPR, KIN_LABEL_MPL, KIN_SLICES, MASS_WINDOW, MUON_PT_CUT,
-    SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_MAPS, VARIABLES, VARIABLESFORPYTHON, XSEC_DY, YIELD_VARIABLES,
+    SIGMAEFFNEW_CACHE_DIR, SIGMAEFFNEW_SLICES, VARIABLES, VARIABLESFORPYTHON, VARIANCE_EDGES, XSEC_DY, YIELD_VARIABLES,
 )
 from utils import (  # helper functions
     ApplyQuantileAndIP, BackgroundDataframes, BuildQuantile, Cuts, InverseRapidityVariance, InverseVarianceRatio,
     IPQuantileMaps, LogRatioRange, LumiLabel, MakeDataframes, MakeHist, MCScale, NormaliseHist, parse_pt_cuts,
-    PrintYields, SigmaEffNewBookMinBias, SigmaEffNewCacheKey, SigmaEffNewCachePath, SigmaEffNewDeclareMap,
-    SigmaEffNewQuantileMap, SliceColours, VarianceCalculation,
+    PrintYields, SIGMAEFFNEW_MAPS, SigmaEffNewBookMinBias, SigmaEffNewCacheKey, SigmaEffNewCachePath,
+    SigmaEffNewDeclareMap, SigmaEffNewQuantileMap, SliceColours, VarianceCalculation,
 )
 
 ROOT.gROOT.SetBatch(True)
@@ -1828,15 +1828,8 @@ def RapidityVarianceMethod(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, d
         # 1/Var of the event rapidity per observable bin and its statistical uncertainty: InverseRapidityVariance()
         return InverseRapidityVariance(S, T)
 
-    # Event-activity observables to slice in: bin edges, axis symbol and unit
-    OBS_EDGES = {
-        "PFCands_Ht": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120],
-        "PFCands_Pt2sum": [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400],
-        "PFCands_Psum": [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400],
-        "PFCands_P2sum": [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 250, 300, 400, 500, 600, 800, 1000],
-        "nPFCands":[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 40, 50],
-        "PFCands_InvariantMass":[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160],
-    }
+    # Event-activity observables to slice in: bin edges (observables.yaml, variance_binning), axis symbol and unit
+    OBS_EDGES = VARIANCE_EDGES
     OBS_LABEL = {
         "PFCands_Ht": (r"$H_{T}$", "GeV"),
         "PFCands_Pt2sum":(r"$\sum p^{2}_{T}$", r"GeV$^{2}$"),
@@ -2337,15 +2330,8 @@ def EnhancementFactorComparison(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_v
         print(f"EnhancementFactorComparison: --axis {axis} is not supported, only 'raw' and 'IP': no plots")
         return
 
-    # observable bins, as RapidityVarianceMethod()
-    OBS_EDGES = {
-        "PFCands_Ht": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120],
-        "PFCands_Pt2sum": [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400],
-        "PFCands_Psum": [0, 10, 20, 30, 40, 50, 60, 70, 100, 150, 200, 250, 300, 350, 400],
-        "PFCands_P2sum": [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 250, 300, 400, 500, 600, 800, 1000],
-        "nPFCands": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 40, 50],
-        "PFCands_InvariantMass": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160],
-    }
+    # observable bins, as RapidityVarianceMethod() (observables.yaml, variance_binning)
+    OBS_EDGES = VARIANCE_EDGES
     OBS_LABEL = {
         "PFCands_Ht": (r"$H_{T}$", "GeV"),
         "PFCands_Pt2sum": (r"$\sum p^{2}_{T}$", r"GeV$^{2}$"),
@@ -3002,15 +2988,9 @@ def SigmaEffNew(df_SingleMuon_var, df_MinBias_var, df_MCDYJets_var, df_MCMinBias
     if kinds & {"allobservables", "localallobservables"} and not kin_filter:
         print("SigmaEffNew: no --kin-filter, the plots of all observables only without slice")
 
-    # ---- slices of the plots per observable: [low, high[; "expr" only for the printout ----
-    SLICES = {
-        "mass": {"bins": [(60, 70), (70, 86), (86, 96), (96, 110), (110, 120)], "expr": "DiMuon_Mass", "tag": "Mass",
-                 "label": r"m_{\mu\mu}", "unit": " GeV"},
-        "rapidity": {"bins": [(0, 0.5), (0.5, 1), (1, 1.5), (1.5, 2), (2, 2.4)], "expr": "abs(DiMuon_Rapidity)", "tag": "Rapidity",
-                     "label": r"|y_{\mu\mu}|", "unit": ""},
-        "pt": {"bins": [(0, 2), (0, 4)] + [(i, i + 1) for i in range(20)], "expr": "DiMuon_Pt", "tag": "Pt",
-               "label": r"p^{\mu\mu}_{\mathrm{T}}", "unit": " GeV"},
-    }
+    # ---- slices of the plots per observable (selections.yaml, sigmaeffnew_slices): [low, high[; "expr" only for the
+    # printout ----
+    SLICES = SIGMAEFFNEW_SLICES
 
     def Inclusive(bins):
         # the slices that contain other slices (dimuon pT 0-2, 0-4 GeV)
