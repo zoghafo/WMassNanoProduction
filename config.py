@@ -3,7 +3,8 @@
     paths.yaml        input folder, scratch folder, folder of the quantile-map cache, folder of the histogram files
     samples.yaml      the four main samples and their roles, the DY cross section, the backgrounds
     selections.yaml   cuts of the mZ analysis, kinematic slices, slices of SigmaEffNew(), DY selections of make_histos.py
-    observables.yaml  labels and binning of the observables, binning of the variance method, b~ bins, fine binning
+    observables.yaml  labels and binning of the observables, binning of the variance method, b~ and quantile bins,
+                      binning of the CDF of the b~ map, fine binning
     plots.yaml        yield printout and the CMS reference yields
 
 Each file is checked when it is read (missing and unknown keys, numbers, bin edges, colours, names that refer to other
@@ -260,7 +261,8 @@ if len(set(HISTOGRAM_PT_CUTS)) != len(HISTOGRAM_PT_CUTS):
 # observables.yaml
 # ---------------------------------------------------------------------------------------------------------------------
 
-_observables = Keys("observables.yaml", Load("observables.yaml"), ("observables", "variance_binning", "btilde_bins", "fine_binning"))
+_observables = Keys("observables.yaml", Load("observables.yaml"),
+                    ("observables", "variance_binning", "btilde_bins", "quantile_bins", "btilde_map", "fine_binning"))
 
 # ROOT label, matplotlib label and binning of each observable ([n_bins, min, max] or bin edges)
 VARIABLES, VARIABLESFORPYTHON, BINNING = {}, {}, {}
@@ -283,20 +285,51 @@ _btilde = Keys("observables.yaml: btilde_bins", _observables["btilde_bins"], ("n
 _n_bins, _low, _high = Binning("observables.yaml: btilde_bins", _btilde)
 IP_B_BINS = np.linspace(_low, _high, _n_bins + 1)
 
+# bins of the quantile q = 1 - CDF(x) (--axis quantile): numpy.arange segments, as the plotting code makes them
+_segments = _observables["quantile_bins"]
+if not isinstance(_segments, list) or not _segments:
+    raise ConfigError(f"observables.yaml: quantile_bins: expected a list of segments {{start, stop, step}}, got {_segments!r}")
+_parts = []
+for _i, _segment in enumerate(_segments):
+    _where = f"observables.yaml: quantile_bins: segment {_i + 1}"
+    Keys(_where, _segment, ("start", "stop", "step"))
+    _start, _stop = Pair(_where, [_segment["start"], _segment["stop"]])
+    _step = Number(f"{_where}: step", _segment["step"])
+    if _step <= 0:
+        raise ConfigError(f"{_where}: step must be positive, got {_step}")
+    _parts.append(np.arange(_start, _stop, _step))
+QUANTILE_BINS = np.concatenate(_parts)
+if np.any(np.diff(QUANTILE_BINS) <= 0) or QUANTILE_BINS[0] < 0 or QUANTILE_BINS[-1] > 1 + 1e-9:
+    raise ConfigError(f"observables.yaml: quantile_bins: the edges must increase within [0, 1], got {QUANTILE_BINS.tolist()}")
+
+# the b~ map of make_enhancement.py: CDF of MinBias linear between the edges of BINNING ("binning") or FINE_EDGES ("fine")
+_btilde_map = Keys("observables.yaml: btilde_map", _observables["btilde_map"], ("cdf_binning",))
+CDF_BINNING = _btilde_map["cdf_binning"]
+if CDF_BINNING not in ("binning", "fine"):
+    raise ConfigError(f"observables.yaml: btilde_map: cdf_binning is 'binning' or 'fine', not {CDF_BINNING!r}")
+
 # fine binning of the event-activity observables in make_histos.py: FINE_EDGES {observable: bin edges}, regular bins of
 # width step from min to max. Every edge of BINNING and VARIANCE_EDGES must be one of them (exactly, as a number), so
 # that their histograms are sums of fine bins
-FINE_EDGES = {}
+# FINE_DISCRETE: the observables with integer values (discrete: true), all events of a fine bin at its lower edge
+FINE_EDGES, FINE_DISCRETE = {}, set()
 for _var, _fine in Mapping("observables.yaml: fine_binning", _observables["fine_binning"]).items():
     _where = f"observables.yaml: fine_binning: {_var}"
     if _var not in VARIABLES:
         raise ConfigError(f"{_where}: {_var} is not in observables")
-    Keys(_where, _fine, ("step", "min", "max"))
+    Keys(_where, _fine, ("step", "min", "max"), optional=("discrete",))
     _step = Number(f"{_where}: step", _fine["step"])
     _low, _high = Pair(_where, [_fine["min"], _fine["max"]])
     _n = round((_high - _low) / _step)
     if _step <= 0 or _n < 1 or _low + _n * _step != _high:
         raise ConfigError(f"{_where}: max - min = {_high - _low} is not a whole number of steps {_step}")
+    _discrete = _fine.get("discrete", False)
+    if not isinstance(_discrete, bool):
+        raise ConfigError(f"{_where}: discrete is true or false, got {_discrete!r}")
+    if _discrete:
+        if _step != 1 or _low != int(_low):
+            raise ConfigError(f"{_where}: a discrete observable needs step 1 and an integer min")
+        FINE_DISCRETE.add(_var)
     FINE_EDGES[_var] = [float(_low + _k * _step) for _k in range(_n + 1)]
     _fine_set = set(FINE_EDGES[_var])
     for _name, _coarse in (("binning", BINNING[_var]), ("variance_binning", VARIANCE_EDGES.get(_var, []))):

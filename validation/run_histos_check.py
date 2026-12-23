@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check of make_histos.py against the plotting code before the restructuring: jobs on Slurm, then compare_histos.py.
+"""Check of make_histos.py and make_enhancement.py against the plotting code before the restructuring: jobs on Slurm,
+then compare_histos.py (make_histos.py) or compare_enhancement.py (make_enhancement.py).
 
 Capture jobs: NanoAOD_Plotting.py with the arguments of reference jobs (run_reference.py), run by capture_histograms.py,
 which keeps every histogram they fill:
@@ -8,12 +9,20 @@ which keeps every histogram they fill:
     Capture_DiMuon                                       the DiMuon_* distributions with the mZ filters
     Capture_RapVar                                       the sums of the variance method in its 138 DY selections
     Capture_SigmaEffNew                                  per DY selection of SigmaEffNew() (406) the DY events
+                                                         against b~, MinBias against b~, its b~ maps and sigma_eff
+    Capture_EFvsIP                                       --ef-vs-ip: the DY and MinBias against b~, without and
+                                                         with the mZ filters
+    Capture_OnePlot_quantile, ..._MZFilters              --oneplot on the quantile axis
 make_histos jobs: make_histos.py for the four main samples (one job each) and the backgrounds (one job), on the same
 events, into <out>/histos/.
 
 Usage:
     python3 validation/run_histos_check.py --out /work/zoghafoo/WMassRestructure/step6 --slurm
     python3 validation/compare_histos.py /work/zoghafoo/WMassRestructure/step6
+    # step 7 (make_enhancement.py):
+    python3 validation/run_histos_check.py --out /work/zoghafoo/WMassRestructure/step7 --slurm \
+        --only 'MakeHistos_*' Capture_SigmaEffNew Capture_EFvsIP 'Capture_OnePlot_quantile*'
+    python3 validation/compare_enhancement.py /work/zoghafoo/WMassRestructure/step7
 """
 import argparse
 import fnmatch
@@ -27,7 +36,9 @@ import time
 from run_reference import REPO, CopyCode, GitCommit, Jobs, Submit
 
 CAPTURES = {"Capture_OnePlot_raw": "Histograms_OnePlot_raw", "Capture_OnePlot_raw_MZFilters": "Histograms_OnePlot_raw_MZFilters",
-            "Capture_DiMuon": "Histograms_DiMuon", "Capture_RapVar": "RapVar", "Capture_SigmaEffNew": "SigmaEffNew"}
+            "Capture_DiMuon": "Histograms_DiMuon", "Capture_RapVar": "RapVar", "Capture_SigmaEffNew": "SigmaEffNew",
+            "Capture_EFvsIP": "Histograms_EFvsIP", "Capture_OnePlot_quantile": "Histograms_OnePlot_quantile",
+            "Capture_OnePlot_quantile_MZFilters": "Histograms_OnePlot_quantile_MZFilters"}
 MAKE_HISTOS = {"MakeHistos_data_DY": ["data_DY"], "MakeHistos_data_MB": ["data_MB"], "MakeHistos_MC_DY": ["MC_DY"],
                "MakeHistos_MC_MB": ["MC_MB"], "MakeHistos_backgrounds": ["backgrounds"]}
 

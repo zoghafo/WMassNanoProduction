@@ -14,6 +14,7 @@ Usage:
     python3 make_histos.py                                  # all samples, all events: observables_full/
     python3 make_histos.py --samples data_DY MC_DY          # roles, "backgrounds" or sample names
     python3 make_histos.py --maxevents 10000                # the first events of each sample: observables_10000events/
+    python3 make_histos.py --observables PFCands_Ht         # only these observables (default: all of fine_binning)
     python3 make_histos.py --out <folder>                   # instead of <histograms_dir>/observables_<tag> (paths.yaml)
 make_histos.sh submits it to Slurm: one job per main sample and one for the backgrounds.
 """
@@ -22,15 +23,14 @@ import array
 import hashlib
 import os
 import re
-import subprocess
 import sys
 import time
 
 import numpy as np
 import ROOT
 
-from config import BINNING, CODE_DIR, CONFIG_DIR, FINE_EDGES, HISTOGRAMS_DIR, MAIN_SAMPLES, ROLES
-from histos import SUMS, WriteSampleFile
+from config import BINNING, CONFIG_DIR, FINE_EDGES, HISTOGRAMS_DIR, MAIN_SAMPLES, ROLES
+from histos import SUMS, GitCommit, WriteSampleFile
 from observables import Column, VarianceCalculation
 from samples import LoadSamples
 from selection import MZ_FILTER, HistogramSelections
@@ -43,16 +43,6 @@ MOMENTS = {"S0": "MH_w_y0", "S1": "MH_wy", "S2": "MH_wy2", "T0": "MH_w2", "T1": 
            "T4": "MH_w2y4"}
 NUMBER_TYPES = {"double", "float", "Double_t", "Float_t", "int", "Int_t", "unsigned int", "UInt_t", "long", "Long_t",
                 "unsigned long", "ULong_t", "Long64_t", "ULong64_t", "short", "Short_t", "UShort_t", "bool", "Bool_t"}
-
-
-def GitCommit():
-    try:
-        commit = subprocess.run(["git", "-C", CODE_DIR, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-        dirty = subprocess.run(["git", "-C", CODE_DIR, "status", "--porcelain", "--untracked-files=no", "--", "*.py", "configurations"],
-                               capture_output=True, text=True).stdout.strip()
-        return (commit or "unknown") + ("+uncommitted changes" if dirty else "")
-    except OSError:
-        return "unknown"
 
 
 def DeclareSelections(selections, columns):
@@ -193,6 +183,8 @@ def main():
     parser.add_argument("--samples", nargs="+", default=list(ROLES) + ["backgrounds"],
                         help="roles (data_DY data_MB MC_DY MC_MB), 'backgrounds' or sample names (default: all)")
     parser.add_argument("--maxevents", type=int, default=None, help="only the first events of each sample")
+    parser.add_argument("--observables", nargs="+", choices=list(FINE_EDGES), default=list(FINE_EDGES), metavar="OBS",
+                        help=f"only these observables (default: all, {' '.join(FINE_EDGES)})")
     parser.add_argument("--tag", default=None, help="name of the output folder observables_<tag> (default: 'full', or "
                                                      "'<maxevents>events')")
     parser.add_argument("--out", default=None, help="output folder (default: <histograms_dir>/observables_<tag>, paths.yaml)")
@@ -207,12 +199,12 @@ def main():
 
     sample_set = LoadSamples(args.maxevents)
     samples = SelectSamples(sample_set, args.samples)
-    observables = list(FINE_EDGES)
+    observables = [obs for obs in FINE_EDGES if obs in args.observables]
     selections = HistogramSelections()
     n_var = sum(s["variance"] for s in selections)
     if [s["variance"] for s in selections] != [True] * n_var + [False] * (len(selections) - n_var):
         raise RuntimeError("the selections of the variance method must come first")
-    print(f"{len(observables)} observables (fine binning: {', '.join(f'{o} {len(e) - 1} bins' for o, e in FINE_EDGES.items())}), "
+    print(f"{len(observables)} observables (fine binning: {', '.join(f'{o} {len(FINE_EDGES[o]) - 1} bins' for o in observables)}), "
           f"{len(selections)} DY selections ({n_var} also with the sums of the variance method)")
 
     booked = {}

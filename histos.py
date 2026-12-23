@@ -25,6 +25,7 @@ w*y^k (k = 0, 1, 2) and T_k = sum of w^2*y^k (k = 0 ... 4); events without y (no
 """
 import json
 import os
+import subprocess
 
 import h5py
 import numpy as np
@@ -32,6 +33,19 @@ import numpy as np
 FORMAT = 1
 SUMS = ("S0", "S1", "S2", "T0", "T1", "T2", "T3", "T4")
 _COMPRESSION = {"compression": "gzip", "compression_opts": 4, "shuffle": True}
+
+
+def GitCommit():
+    # short commit of the code, "+uncommitted changes" if its Python files or configurations differ from it; "unknown"
+    # outside of git (the copies of the validation jobs)
+    from config import CODE_DIR
+    try:
+        commit = subprocess.run(["git", "-C", CODE_DIR, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(["git", "-C", CODE_DIR, "status", "--porcelain", "--untracked-files=no", "--", "*.py", "configurations"],
+                               capture_output=True, text=True).stdout.strip()
+        return (commit or "unknown") + ("+uncommitted changes" if dirty else "")
+    except OSError:
+        return "unknown"
 
 
 def _Strings(group, name, values):

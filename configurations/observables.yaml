@@ -82,13 +82,27 @@ variance_binning:
 # that the quantile-map cache key and the bins are the same
 btilde_bins: {n_bins: 19, min: 0, max: 1}
 
+# Bins of the quantile q = 1 - CDF(x) of the plots against it (--axis quantile), as the plotting code makes them: each
+# segment is numpy.arange(start, stop, step), the segments one after the other (the last edge is 0.9999999999999998)
+quantile_bins:
+  - {start: 0.00, stop: 0.10, step: 0.01}
+  - {start: 0.10, stop: 0.20, step: 0.01}
+  - {start: 0.20, stop: 1.05, step: 0.05}
+
+# The b~ map of make_enhancement.py: the CDF of the observable in MinBias, linear between the edges of
+#   binning: the binning above (the plotting code), or
+#   fine:    the fine binning below (follows the shape of the MinBias distribution more closely)
+btilde_map: {cdf_binning: fine}
+
 # Fine binning of the event-activity observables in the histograms of make_histos.py: regular bins of width step from
 # min to max, with under- and overflow. Every edge of binning and variance_binning above must be an edge of it, so that
-# their histograms are sums of fine bins; the b~ maps (make_enhancement.py) are made from these fine bins
+# their histograms are sums of fine bins; the b~ maps (make_enhancement.py) are made from these fine bins.
+# discrete: true for an observable with integer values (step 1, integer min): all events of a fine bin are at its lower
+# edge, so make_enhancement.py moves the whole bin to one b~; otherwise the events are taken as spread evenly over the bin
 fine_binning:
   PFCands_Ht: {step: 0.5, min: 0, max: 120}
   PFCands_InvariantMass: {step: 0.5, min: 0, max: 160}
-  nPFCands: {step: 1, min: 0, max: 160}
+  nPFCands: {step: 1, min: 0, max: 160, discrete: true}
   PFCands_Pt2sum: {step: 1, min: 0, max: 400}
   PFCands_Psum: {step: 1, min: 0, max: 400}
   PFCands_P2sum: {step: 1, min: 0, max: 1000}
